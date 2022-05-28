@@ -1,6 +1,6 @@
 # LiberNote Preview Readme
 
-
+![icon-512](IMG/icon-512.png)
 
 ## 说明
 
