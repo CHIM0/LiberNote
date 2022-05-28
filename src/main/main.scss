@@ -1,0 +1,68 @@
+body{
+    padding: 0px;
+    margin: 0px;
+}
+body {
+    font-size: 17px;
+    line-height: 1.5294717647;
+    font-weight: 400;
+    letter-spacing: -0.021em;
+    font-family: "SF Pro Text","SF Pro Icons","Helvetica Neue","Helvetica","Arial",sans-serif;
+    color: #333;
+    font-style: normal;
+}
+#root{
+    width: 100vw;
+    height: 100vh;
+    background-color: #fbfbfb;
+    overflow: hidden;
+}
+.icon{
+    display: inline-block;
+    width: 1.1rem;
+    height: 1.1rem;
+    background: #000000;
+    border-radius: 5px;
+    background-size: 1rem 1rem;
+    background-position: center;
+}
+.main-content{
+    width: 100%;
+    min-width: 900px;
+    height: 100%;
+    min-height: 700px;
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    .sider{
+        width: 15%;
+        margin:20px 0px 20px 10px;
+        min-width: 50px;
+        // border: 3px solid black;
+        .logo{
+            margin-top: 20px;
+            position: relative;
+            img{
+                width: 50%;
+                position: relative;
+                left: 50%;
+                transform: translateX(-50%);
+            }
+        }
+        .site-content-sider{
+            margin-top: 50px;
+            height: calc(100% - 100px);
+        }
+    }
+    .site-content{
+        position: relative;
+        margin:20px;
+        width: 75%;
+        min-width: 750px;
+        background: #FFFFFF;
+        border: 3px solid #000000;
+        box-sizing: border-box;
+        box-shadow: 0px 6px 0px #000000;
+        border-radius: 10px;
+    }
+}

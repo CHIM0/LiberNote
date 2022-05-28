@@ -1,0 +1,6 @@
+$default-timing-function: cubic-bezier(0.25, 0.1, 0.25, 1);
+.selected-rect{
+    transition-timing-function: $default-timing-function;
+    transition-duration: 0.15s;
+    transition-property: x,y,width,height,opacity;
+}
