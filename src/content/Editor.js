@@ -269,20 +269,29 @@ function Editor({rects}) {
             stickers[window.location.hostname+window.location.pathname].refreshElement(curSelectedElement, curSelectedNoteid, {stylename:color});
         }
     }
+    var inputFlag = true;
+    function compositionEndHandler(){
+        inputFlag = true;
+    }
+    function compositionStartHandler(){
+        inputFlag = false;
+    }
     // textArea隔离
     // const [lock,setLock] = useState(false);
     const keydownHandler = (e)=>{
-        if (e.code === 'Enter') {
-            console.log('结束编辑')
-            textArea.current.blur()
-            let value = textArea.current.innerHTML;
-            // 保存笔记
-            if(curSelectedElement instanceof Range){
-                stickers[window.location.hostname+window.location.pathname].changeRangeComment(curSelectedElement, curSelectedNoteid, value);
-            }else if(curSelectedElement instanceof Element){
-                stickers[window.location.hostname+window.location.pathname].changeElementComment(curSelectedElement, curSelectedNoteid, value);
+        if(inputFlag){
+            if (e.code === 'Enter') {
+                console.log('结束编辑')
+                textArea.current.blur()
+                let value = textArea.current.innerHTML;
+                // 保存笔记
+                if(curSelectedElement instanceof Range){
+                    stickers[window.location.hostname+window.location.pathname].changeRangeComment(curSelectedElement, curSelectedNoteid, value);
+                }else if(curSelectedElement instanceof Element){
+                    stickers[window.location.hostname+window.location.pathname].changeElementComment(curSelectedElement, curSelectedNoteid, value);
+                }
+                e.preventDefault();
             }
-            e.preventDefault();
         }
         e.stopPropagation();
     }
@@ -326,7 +335,7 @@ function Editor({rects}) {
                     <>
                         {isTextEditorOpen?
                             (<div className='text-area-container jumpIn'>
-                                <div className='textArea' contentEditable ref={textArea} onKeyDown={keydownHandler} onMouseOver={stopPropagation} onMouseMove={stopPropagation}></div>
+                                <div className='textArea' contentEditable ref={textArea} onKeyDown={keydownHandler} onMouseOver={stopPropagation} onMouseMove={stopPropagation} onCompositionStart={compositionStartHandler} onCompositionEnd={compositionEndHandler}></div>
                             </div>):null
                         }
                         {isSticked &&<>
