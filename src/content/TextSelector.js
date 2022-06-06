@@ -14,8 +14,8 @@ function TextSelector(props){
         endContainer: null,
         startOffset: 0,
         endOffset: 0
-    })
-    let setid;
+    });
+    const [ismousedown, setIsmousedown] = useState(false);
     const selectionChangeHandler = useCallback((e)=>{
         if(!isOpen)return;
         let selection = window.getSelection();
@@ -23,9 +23,18 @@ function TextSelector(props){
         if(selection.rangeCount == 0) return;
         let tempRange = selection.getRangeAt(0);
         if(tempRange.startContainer === tempRange.endContainer && tempRange.startOffset === tempRange.endOffset) return;
-        console.log(tempRange.getClientRects());
-        clearTimeout(setid);
-        setid = setTimeout(()=>{
+        // 判断确实选中了东西，则允许mouseup事件触发
+        setIsmousedown(true);
+
+    })
+    const wheelHandler = useCallback(()=>{
+        setRects([]);
+    })
+    const mouseUpHandler = useCallback(()=>{
+        if(ismousedown){
+            setIsmousedown(false);
+            let selection = window.getSelection();
+            let tempRange = selection.getRangeAt(0);
             setRects(tempRange.getClientRects());
             setRect([tempRange.getBoundingClientRect()]);
             // console.log(tempRange.getBoundingClientRect());
@@ -37,10 +46,8 @@ function TextSelector(props){
             });
             selection.empty();
             eventBus.emit('changeRect',{rect:tempRange});
-        },200);
-    })
-    const wheelHandler = useCallback(()=>{
-        setRects([]);
+        }
+        
     })
     useEffect(()=>{
         eventBus.addListener('switchTextSelector', ({state}) => {
@@ -61,10 +68,12 @@ function TextSelector(props){
         console.log('open!')
         document.addEventListener('selectionchange', selectionChangeHandler);
         document.addEventListener('wheel', wheelHandler);
+        document.addEventListener('mouseup', mouseUpHandler);
         return ()=>{
             console.log('remove')
             document.removeEventListener('selectionchange', selectionChangeHandler);
             document.removeEventListener('wheel', wheelHandler);
+            document.removeEventListener('mouseup', mouseUpHandler);
         }
     }, [isOpen, selectionChangeHandler, wheelHandler])
     return (
