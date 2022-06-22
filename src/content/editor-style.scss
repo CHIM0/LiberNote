@@ -123,23 +123,29 @@ img.libernote-button-img{
     user-select: none;
     padding: 5px;
     .libernote-color-button{
+        display: inline-block;
         margin:5px;
         padding:0px;
-        border: none;
+        border: 1px solid black;
         outline: none;
         width: 20px;
         height: 20px;
         border-radius: 5px;
         transform: translateY(0px);
         position: relative;
-        box-shadow: 0px 0px 0px 1px rgba(0, 0, 0, 1), 0px 1px 0px 1px rgba(0, 0, 0, 1);
+        box-shadow: 0px 1px 0px black;
     }
-    .libernote-color-button:active{
+    .libernote-color-button-active{
+        display: inline-block;
+        margin:5px;
+        padding:0px;
+        border: 1px solid black;
+        outline: none;
         width: 20px;
         height: 20px;
         border-radius: 5px;
         transform: translateY(1px);
         position: relative;
-        box-shadow: 0px 0px 0px 1px rgba(0, 0, 0, 1), 0px 0px 0px 1px rgba(0, 0, 0, 1);
+        box-shadow: 0px 0px 0px black;
     }
 }

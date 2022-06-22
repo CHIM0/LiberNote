@@ -62,7 +62,6 @@ function createRangeByTextObj(textobj){
     return range;
 }
 class Sticker {
-    // TODO根据 chrome存储初始化内容
     savecallback = ()=>{};
     constructor(callback) {
         console.log('create new sticker');
@@ -72,6 +71,11 @@ class Sticker {
             let ranges = []
             for(let note of notes){
                 if(note.type === 'element'){
+                    console.log('cssSelector',note.cssSelector);
+                    if(!document.querySelector(note.cssSelector)){
+                        console.log('丢失');
+                        continue;
+                    }
                     this.repaintElement(document.querySelector(note.cssSelector), note.noteid, note.comment, note.style);
                 }else if(note.type === 'range'){
                     // 创建range对象
@@ -360,16 +364,21 @@ class Sticker {
     }
     refreshElement(element, noteid, {comment,stylename}){
         let style = this.getStyleElement(element)
-        this.cssSelectors[getCssSelector(element)].elementObj = {
-            stylename:stylename,
-            noteid: noteid,
-            comment: comment,
-        };
+        let elementObj = this.cssSelectors[getCssSelector(element)]?.elementObj;
+        let prestylename;
+        if(elementObj){
+            prestylename = elementObj.stylename;
+            elementObj.stylename = stylename?stylename:elementObj.stylename;
+            elementObj.noteid = noteid?noteid:elementObj.noteid;
+            elementObj.comment = comment?comment:elementObj.comment;
+        }
         this.setStyleInner(style, element, this.createComplexSvg(element));
         // 改变颜色需要重新生成pic
-        saveElementAsPic(element).then(res=>{
-            NotesStorage.changeNote(noteid,{comment:comment,style:stylename,pic:res})
-        })
+        if(stylename!==prestylename){
+            saveElementAsPic(element).then(res=>{
+                NotesStorage.changeNote(noteid,{comment:comment,style:stylename,pic:res})
+            })
+        }
     }
     refreshRange(range, noteid,{comment,stylename}){
         let startContainerParentElement = range.startContainer.parentElement; 
@@ -384,9 +393,9 @@ class Sticker {
         }
         this.setStyleInner(style, startContainerParentElement, this.createComplexSvg(startContainerParentElement));
         NotesStorage.changeNote(noteid,{comment:comment,style:stylename})
-        // 改变颜色需要重新生成pic
+        // 改变range内容需要重新生成pic（如果有element元素的话）
         saveElementAsPic(startContainerParentElement).then(res=>{
-            NotesStorage.changeNote(elementObj.noteid,{pic:res})
+            if(elementObj?.noteid)NotesStorage.changeNote(elementObj.noteid,{pic:res})
         })
     }
     removeElement(element){

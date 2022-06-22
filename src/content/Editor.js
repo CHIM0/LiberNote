@@ -145,6 +145,8 @@ function Editor({rects}) {
     }
     let changeToRect = (range, noteid)=>{
         if(isopen){
+            // 如果是range对象（已经达成目的）则停止触发
+            if(curSelectedElement instanceof Range) return;;
             eventBus.emit('changeRect',{rect:range});
             setIsSticked(true);
             setCurSelectedNoteid(noteid);
@@ -288,6 +290,7 @@ function Editor({rects}) {
                 if(curSelectedElement instanceof Range){
                     stickers[window.location.hostname+window.location.pathname].changeRangeComment(curSelectedElement, curSelectedNoteid, value);
                 }else if(curSelectedElement instanceof Element){
+                    console.log('保存element笔记')
                     stickers[window.location.hostname+window.location.pathname].changeElementComment(curSelectedElement, curSelectedNoteid, value);
                 }
                 e.preventDefault();
@@ -346,10 +349,10 @@ function Editor({rects}) {
                                     <img className="libernote-button-img" src={edit} alt=""/>
                                 </Button>
                                 <div className='libernote-color-selector'>
-                                    <button className='libernote-color-button' onClick={()=>onColorSelector('default')} style={{backgroundColor:'rgba(255,171,171,0.25)'}}></button>
-                                    <button className='libernote-color-button' onClick={()=>onColorSelector('blue')} style={{backgroundColor:'rgba(111,125,255,0.25)'}}></button>
-                                    <button className='libernote-color-button' onClick={()=>onColorSelector('yellow')} style={{backgroundColor:'rgba(245,245,87,0.25)'}}></button>
-                                    <button className='libernote-color-button' onClick={()=>onColorSelector('green')} style={{backgroundColor:'rgba(115,237,96,0.25)'}}></button>
+                                    <div className='libernote-color-button' onMouseDown={(e)=>{e.target.className="libernote-color-button-active"}} onMouseUp={(e)=>{onColorSelector('default');e.target.className="libernote-color-button"}} style={{backgroundColor:'rgba(255,171,171,0.25)'}}></div>
+                                    <div className='libernote-color-button' onMouseDown={(e)=>{e.target.className="libernote-color-button-active"}} onMouseUp={(e)=>{onColorSelector('blue');e.target.className="libernote-color-button"}} style={{backgroundColor:'rgba(111,125,255,0.25)'}}></div>
+                                    <div className='libernote-color-button' onMouseDown={(e)=>{e.target.className="libernote-color-button-active"}} onMouseUp={(e)=>{onColorSelector('yellow');e.target.className="libernote-color-button"}} style={{backgroundColor:'rgba(245,245,87,0.25)'}}></div>
+                                    <div className='libernote-color-button' onMouseDown={(e)=>{e.target.className="libernote-color-button-active"}} onMouseUp={(e)=>{onColorSelector('green');e.target.className="libernote-color-button"}} style={{backgroundColor:'rgba(115,237,96,0.25)'}}></div>
                                 </div>
                             </>
                         }
@@ -379,4 +382,4 @@ function Editor({rects}) {
         </div>
     </>)
 }
-  export default Editor;
+export default Editor;
