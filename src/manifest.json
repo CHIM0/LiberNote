@@ -28,11 +28,20 @@
             "128": "images/icon-128.png"
         }
     },
+    "declarative_net_request": {
+        "rule_resources": [{
+          "id": "ruleset_1",
+          "enabled": true,
+          "path": "rules.json"
+        }]
+    },
     "permissions": [
         "activeTab",
         "storage",
         "scripting",
         "tabs",
-        "downloads"
+        "downloads",
+        "declarativeNetRequest",
+        "declarativeNetRequestFeedback"
     ]
 }
