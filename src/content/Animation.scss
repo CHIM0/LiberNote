@@ -1,0 +1,58 @@
+/*  入场动画 */
+@keyframes slideIn {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+/*  退场动画 */
+@keyframes slideOut {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 0;
+        // transform: translateY(-5px);
+    }
+}
+.slideIn {
+    animation: 0.15s ease-out 0s 1 both slideIn;
+}
+.slideOut {
+    animation: 0.15s ease-out 0s 1 both slideOut;
+}
+/* Elementselector淡出动画 */
+@keyframes slideTopToOut {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 0;
+        transform: translateY(50px);
+    }
+}
+@keyframes slideDownToOut {
+    from {
+        opacity: 1;
+    }
+    to {
+        opacity: 0;
+        transform: translateY(-50px);
+    }
+}
+/* Elementselector动画执行类 */
+.slideDownToOut {
+    animation: 0.15s ease-out 0s 1 both slideDownToOut;
+}
+.slideTopToOut {
+    animation: 0.15s ease-out 0s 1 both slideTopToOut;
+}
+.TextGroup {
+    // pointer-events: all;
+}
+@keyframes slidein {
+    from { transform: scaleX(0); }
+    to   { transform: scaleX(1); }
+  }

@@ -3,8 +3,3 @@
 dev
 build
 node_modules
-.output
-.wxt
-coverage
-playwright-report
-test-results

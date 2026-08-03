@@ -1,0 +1,110 @@
+$shadow-border-width: 1px;
+$overshoots-timing-function: cubic-bezier(0.175, 0.885, 0.32, 1.10);
+$default-timing-function: cubic-bezier(0.25, 0.1, 0.25, 1);
+.libernote-dropdown-button{
+    max-height: 45px;
+    width: 90px;
+    display: inline-block;
+    position: relative;
+}
+.libernote-button{
+    display: inline-block;
+    width: 40px;
+    height: 40px;
+    background: #FFFFFF;
+    border-radius: 10px;
+    transition: 0.3s $default-timing-function all;
+    transform: translateY(-1px);
+    position: relative;
+    // box-shadow: 0px 0px 0px $shadow-border-width rgba(0, 0, 0, 1), 0px 1px 0px $shadow-border-width rgba(0, 0, 0, 1);
+    user-select: none;
+//    background: linear-gradient(rgb(255, 255, 255), rgb(250, 250, 250));
+    // box-shadow: black 2px 2px 4px;
+//    mask-image: paint(smooth-corners);
+    border: 0;
+    overflow: visible;
+    filter: drop-shadow(0px 3px 0px gray);
+//    --dev-smooth-corners-color: red;
+//    --dev-smooth-corners-radius: 4;
+//    --dev-smooth-corners-shadow: black,2,2,4;
+}
+.libernote-button::after{
+    overflow: visible;
+    content: '';
+    font-size: 40px;
+    position: absolute;
+}
+.libernote-button-normal{
+}
+.libernote-button-active{
+    transform: translateY(-3px);
+    background: #FFFFFF;
+    // box-shadow: 0px 0px 0px $shadow-border-width rgba(0, 0, 0, 1), 0px 3px 0px $shadow-border-width rgba(0, 0, 0, 1);
+}
+.libernote-button-pressed{
+    transform: translateY(0px);
+    background: #eaeaea;
+    box-shadow: 0px 0px 0px $shadow-border-width rgba(0, 0, 0, 1), 0px 0px 0px $shadow-border-width rgba(0, 0, 0, 1);
+}
+.libernote-button-normal-hover{
+    transform: translateY(-2px);
+//    background: linear-gradient(rgb(255, 255, 255), rgb(245, 245, 245));
+//    --smooth-corners: 4;
+//    --smooth-corners-shadow: #00000022,0,2,0;
+//    background-image: paint(smooth-corners);
+    // box-shadow: 0px 2px 0px $shadow-border-width rgba(0, 0, 0, 1), 0px 0px 0px $shadow-border-width rgba(0, 0, 0, 1);
+}
+// TODO
+.libernote-button-active-hover{
+    transform: translateY(-4px);
+    background: #FFFFFF; 
+    box-shadow: 0px 0px 0px $shadow-border-width rgba(0, 0, 0, 1), 0px 4px 0px $shadow-border-width rgba(0, 0, 0, 1);
+}
+.libernote-button-disabled{
+    background: rgba(0, 0, 0, 0);
+}
+.libernote-dropdown {
+    display: inline-block;
+    position: absolute;
+    bottom: 0px;
+    height: 40px;
+    width: 100%;
+    background: #FFFFFF;
+    box-shadow: 0px 1px 0px $shadow-border-width rgba(0, 0, 0, 1), 0px 0px 0px $shadow-border-width rgba(0, 0, 0, 1);
+    border-radius: 10px;
+    transform: translateY(-1px);
+    transition: 0.3s $overshoots-timing-function all;
+    overflow: hidden;
+    &:hover{
+        transform: translateY(-2px);
+        box-shadow: 0px 2px 0px $shadow-border-width rgba(0, 0, 0, 1), 0px 0px 0px $shadow-border-width rgba(0, 0, 0, 1);
+        .topIcon{
+            opacity: 0;
+        }
+    }
+    .topIcon{
+        transition: 0.2s ease all;
+        position: absolute;
+        top: 1px;
+        left: 50%;
+        transform: translateX(-50%);
+    }
+    .dropdown-items{
+        position: absolute;
+        width: 100%;
+        bottom: 0;
+        .dropdown-item{
+            margin: 5px 5px 0 5px;
+            border-radius: 8px;
+            height: 40px;
+            &:hover{
+                // background: rgba(196, 196, 196, 0.25);
+                box-shadow: 0px 0px 0px $shadow-border-width rgba(0, 0, 0, 0.5);
+                border-radius: 10px;
+            }
+        }
+        .selected{
+            background: rgba(196, 196, 196, 0.5);
+        }
+    }   
+}
