@@ -1,121 +1,43 @@
-# LiberNote Preview Readme
+# LiberNote
 
-> 2026 restart status: the project now has a reproducible Node 22 toolchain, automated baseline tests, a reduced Manifest V3 permission set, and working JSON backup restore. See [DEVELOPMENT.md](DEVELOPMENT.md) for setup and verification.
+LiberNote 是一个 local-first Chrome 扩展，用来在网页元素和文本范围上记录笔记。笔记保存在扩展本地存储中，再次访问页面时会恢复显示。
 
-## 开发启动
+## 功能
+
+- 为网页元素和选中的文字创建笔记
+- 添加批注并使用四种颜色标记
+- 在刷新和 SPA 路由切换后恢复笔记
+- 按站点和路径浏览本地笔记本
+- 从笔记本打开原页面
+- 导入、导出版本化 JSON 备份
+
+## 本地开发
+
+要求 Node.js 22 和 npm 10 或更新版本。
 
 ```bash
 nvm use
 npm ci
-npm test
+npm run check
 npm run dev
 ```
 
-打开 `chrome://extensions`，开启开发者模式并加载仓库中的 `dev` 目录。生产构建使用 `npm run build`，产物位于 `build`。
+WXT 会启动专用 Chromium 开发实例并加载扩展。也可以打开 `chrome://extensions`，启用开发者模式，选择“加载已解压的扩展程序”，加载 `.output/chrome-mv3`。
 
-![icon-512](IMG/icon-512.png)
+生产构建：
 
-## 说明
+```bash
+npm run build
+```
 
-目前为用户功能验证的预览版本，仍有非常多不完善的地方，仅做尝鲜用，推荐在以下网站体验插件：
+## 使用
 
-- reactjs.org
-- vuejs.org
-- ...
+网页右下角的左侧按钮打开本地笔记本，右侧按钮开启或关闭标注模式。也可以长按 `e` 约 500 毫秒切换标注模式。
 
+开启后移动鼠标选择元素，或拖动选择文字；创建笔记后可以修改颜色、批注或删除。编辑批注时按 Enter 保存，Shift+Enter 换行。
 
+## 数据说明
 
-## 安装步骤
+现代化版本使用全新的 v1 存储和备份格式，不读取 2026 重构前的 `hostnamelist` 数据或旧备份文件。所有数据仍只保存在 `chrome.storage.local`。
 
-- 下载LiberNote\_Preview.zip文件并解压
-- 打开chrome浏览器(基于chromium的Edge浏览器也能安装，可能会有bug)
-- 浏览器顶栏开启插件列表，点击管理扩展程序，打开管理扩展程序页
-
-![](IMG/61c240ff-4e9a-4594-929d-f6a7bc6060c8.jpg)
-
-- 打开开发者模式
-
-![](IMG/9b97d54c-44e5-4cb0-a6ab-000b81c84317.jpg)
-
-- 选择加载已解压的扩展程序，在弹出窗口中选择解压后的Libernote\_Preview文件夹
-
-![](IMG/0fb02dff-d97e-469d-94a1-c98537c48de0.jpg)
-
-- 完成插件安装，可以开启推荐网站进行插件功能的尝试
-
-![](IMG/09b60bfd-d189-4740-b273-4c269cb9b871.jpg)
-
-
-
-## 基础功能说明
-
-某网站中若开启了LiberNote插件，右下角会出现悬浮窗口，
-
-- 左按钮跳转笔记本页，可以根据目录查看笔记列表。
-
-![](IMG/0b87499c-ddf4-48a6-97c7-be4d16982f52.jpg)
-
-- 右侧按钮为笔记功能的开关，可以通过长按'e'键或鼠标点击的方式开启笔记功能，关闭同理但无需长按。
-
-![](IMG/e50c1a59-9248-4dda-b54a-7d025f57c658.jpg)
-
-
-
-开启笔记功能后，可以进行页面内容的选择
-
-- 移动鼠标选择元素
-
-![](IMG/27a69c3c-2c94-4cb0-98db-f03619c9fafd.jpg)
-
-- 划取文字选择文本内容
-
-![](IMG/8762e860-12cf-4a34-9727-31a1b20148e8.jpg)
-
-
-
-选中内容后就可以做笔记，按下“标签”按钮可以为选中的内容做下笔记，并可以修改笔记颜色，删除笔记，以及写下批注。
-
-![](IMG/56ccc2ad-db49-4082-8353-afe15f3a7dfe.jpg)
-
-
-
-点击“铅笔”按钮开始写批注，输入内容后按下回车完成编辑。附有批注的笔记左上角会有黑边圆点提示。
-
-![](IMG/e44341dc-72e4-4844-99da-5c63077e48e9.jpg)
-
-
-
-## 功能特性
-
-- 元素内容与文本内容都可以做笔记
-- 为内容添加笔记无需修改选中的内容本身
-- 支持基于前端路由的网页文档
-- 直观方便的内容选择方式
-- 笔记内容会在下次网页打开后重新显示在网页中，不只是单纯的剪藏。
-
-
-
-## 下一阶段工作
-
-- BUG修复
-- 完善笔记本页面功能
-    - 笔记跳转
-    - 标签分类
-    - 笔记搜索
-- 完善网页做笔记功能
-    - 批注内容支持插入其他笔记内容的跳转
-    - 适配其他Display类型的元素，目前仅完成了对block元素，inline元素的支持
-    - 完善元素的重定位算法，目前仅简单利用网页层级结构及元素的id与class名称进行定位。
-    - 丰富样式及自定义选项
-    - 自适应UI显示，防止UI遮挡
-- 接入云存储
-- ...
-
-
-
-## 目前已知BUG
-
-- 剪藏笔记时渲染的图片偶尔存在错位
-- 批注中文输入时使用enter确认文本时会产生内容重复
-
-- 一些渲染错误😭
+开发架构、测试命令和存储协议参见 [DEVELOPMENT.md](DEVELOPMENT.md)。
