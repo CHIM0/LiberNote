@@ -54,11 +54,16 @@ Before committing, run:
 ```bash
 npm test
 npm run build
+npm run test:e2e
 npm audit --audit-level=low
 git diff --check
 ```
 
-The test suite currently covers backup validation, full-storage replacement, and the Manifest V3 permission boundary. Browser-level annotation tests are the next testing milestone.
+The test suite covers backup validation, the storage boundary, rectangle geometry, and the Manifest V3 permission boundary. The Chromium test locks the original two-layer annotation UI, long-press `e` activation, animated element selection rectangle, and floating editor controls.
+
+## Refactoring boundary
+
+The annotation UX is a compatibility boundary. Refactors may reorganize storage, backup validation, diagnostics, and `sticker` internals, but must not change the selectors, event timing, DOM layers, or SCSS used by `Editor`, `ElementSelector`, and `TextSelector`. Any intentional UX change should be handled as a separate product change with its own acceptance criteria.
 
 ## Storage layout
 

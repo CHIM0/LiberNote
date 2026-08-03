@@ -1,0 +1,203 @@
+import {get, set, remove, getAll, replaceAll} from "../chrome/storage";
+import getCssSelector from "../content/cssGetter";
+import {validateBackup} from './backup';
+
+// This module owns the legacy Chrome storage schema. Callers use NotesStorage
+// instead of depending on host/path/note index keys directly.
+const NotesStorage = {
+    getNote(nanoID){
+        return get(nanoID)
+    },
+    getSiteList(){
+        return get('hostnamelist').then(res=>{
+            return res?res:[]
+        });
+    },
+    getPageList(hostname){
+        hostname = hostname ? hostname : window.location.hostname;
+        return get(hostname).then(res=>res?.pathnamelist ?? []);
+    },
+    getNoteList(hostname, pathname){
+        hostname = hostname ? hostname : window.location.hostname;
+        pathname = pathname ? pathname : window.location.pathname;
+        return get(hostname+pathname).then(res=>res?.notelist ?? []);
+    },
+    changeNote(nanoID,{style,comment,pic}){
+        return get(nanoID).then(res=>{
+            res.style = style?style:res.style;
+            res.comment = comment || comment === '' ?comment:res.comment;
+            res.pic = pic || pic === '' ?pic:res.pic;
+            return set(nanoID,res);
+        });
+    },
+    addElementNote(element, pic,nanoID, style, comment){
+        let note = {
+            type: "element",
+            noteid: nanoID,
+            style: style?style:"default",
+            comment: comment?comment:"",
+            pic: pic,
+            cssSelector: getCssSelector(element),
+            pathname: window.location.pathname,
+            hostname: window.location.hostname,
+            url: window.location.href,
+        }
+        let addhostnameList = get('hostnamelist').then(res=>{
+            res = res?res:[];
+            if(!res.includes(note.hostname)){
+                res.push(note.hostname);
+                return set('hostnamelist',res);
+            }
+            return res;
+        });
+        let addpathnameList = get(note.hostname).then(res=>{
+            res = res?res:{
+                pathnamelist:[]
+            };
+            if(!res.pathnamelist.includes(note.pathname)){
+                res.pathnamelist.push(note.pathname);
+                return set(note.hostname,res);
+            }
+            return res;
+        });
+        let addnoteList = get(note.hostname+note.pathname).then(res=>{
+            res = res?res:{
+                notelist:[]
+            };
+            res.notelist.push(note.noteid);
+            return set(note.hostname+note.pathname,res);
+        });
+        return Promise.all([set(note.noteid, note), addhostnameList, addpathnameList, addnoteList]);
+    },
+    addRangeNote(range, nanoID,style, comment){
+        let note = {
+            type: "range",
+            noteid: nanoID,
+            style: style?style:"default",
+            comment: comment ? comment : "",
+            startContainer: {
+                cssSelector: getCssSelector(range.startContainer.parentElement),
+                offset: findOffset(range.startContainer),
+            },
+            startOffset: range.startOffset,
+            endContainer: {
+                cssSelector: getCssSelector(range.endContainer.parentElement),
+                offset: findOffset(range.endContainer),
+            },
+            endOffset: range.endOffset,
+            pathname: window.location.pathname,
+            hostname: window.location.hostname,
+            url: window.location.href,
+            text: range.toString(),
+        }
+        let addhostnameList = get('hostnamelist').then(res=>{
+            res = res?res:[];
+            if(!res.includes(note.hostname)){
+                res.push(note.hostname);
+                return set('hostnamelist',res);
+            }
+            return res;
+        });
+        let addpathnameList = get(note.hostname).then(res=>{
+            res = res?res:{
+                pathnamelist:[]
+            };
+            if(!res.pathnamelist.includes(note.pathname)){
+                res.pathnamelist.push(note.pathname);
+                return set(note.hostname,res);
+            }
+            return res;
+        });
+        let addnoteList = get(note.hostname+note.pathname).then(res=>{
+            res = res?res:{
+                notelist:[]
+            };
+            res.notelist.push(note.noteid);
+            return set(note.hostname+note.pathname,res);
+        });
+        return Promise.all([set(note.noteid, note), addhostnameList, addpathnameList, addnoteList]);
+    },
+    async deleteNote(nanoID){
+        let note = await get(nanoID);
+        let hostname = note.hostname;
+        let pathname = note.pathname;
+        let temp = await get(hostname+pathname);
+        let notelist = temp.notelist;
+        notelist = notelist.filter(item=>item!==nanoID);
+        if(notelist.length === 0){
+            await remove(hostname+pathname);
+            temp = await get(hostname);
+            let pathnamelist = temp.pathnamelist;
+            pathnamelist = pathnamelist.filter(item=>item!==pathname);
+            if(pathnamelist.length === 0){
+                await remove(hostname);
+                let hostnamelist = await get('hostnamelist');
+                hostnamelist = hostnamelist.filter(item=>item!==hostname);
+                await set('hostnamelist',hostnamelist);
+            }else{
+                await set(hostname,{
+                    pathnamelist: pathnamelist,
+                });
+            }
+        }else{
+            await set(hostname+pathname,{
+                notelist: notelist,
+            });
+        }
+        return remove(nanoID);
+    },
+    async getCurPageNotes(){
+        let hostname = window.location.hostname;
+        let pathname = window.location.pathname;
+        let temp = await get(hostname+pathname);
+        let noteList = temp?.notelist ? temp.notelist : [];
+        let notes = [];
+        for(let i=0;i<noteList.length;i++){
+            let note = await get(noteList[i]);
+            notes.push(note);
+        }
+        return notes;
+    },
+    async getCurSiteNotes(){
+        let hostname = window.location.hostname;
+        let temp = await get(hostname);
+        let pathnamelist = temp?.pathnamelist ?? [];
+        let notes = [];
+        for(let i=0;i<pathnamelist.length;i++){
+            let page = await get(hostname+pathnamelist[i]);
+            let notelist = page?.notelist ?? [];
+            for(let j=0;j<notelist.length;j++){
+                let note = await get(notelist[j]);
+                notes.push(note);
+            }
+        }
+        return notes;
+    },
+    setDirty(nanoID){
+        return get(nanoID).then(res=>{
+            res['dirty'] = true;
+            return set(nanoID, res);
+        })
+    },
+    exportData(){
+        return getAll();
+    },
+    importData(data){
+        return replaceAll(validateBackup(data));
+    },
+}
+
+function findOffset(textnode){
+    let offset = -1;
+    let parent = textnode.parentElement;
+    let children = parent.childNodes;
+    for(let i = 0; i < children.length; i++){
+        if(children[i] === textnode){
+            offset = i;
+            break;
+        }
+    }
+    return offset;
+}
+
+export { NotesStorage };

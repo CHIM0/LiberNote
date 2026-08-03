@@ -1,8 +1,10 @@
 import getCssSelector from "./cssGetter";
-import html2canvas from 'html2canvas'
-import {get,set} from '../chrome/storage';
 import { nanoid } from "nanoid";
 import { NotesStorage } from '../utils';
+import { getStyle } from './sticker/colors';
+import { mergeAll } from './sticker/geometry';
+import { findOffset, createRangeByTextObj } from './sticker/range';
+import { saveElementAsPic } from './sticker/screenshot';
 import "./Animation.scss"
 // const demo_cssSelectors = {
 //     elementObj: 'stylename',
@@ -28,39 +30,6 @@ import "./Animation.scss"
 //         }
 //     ]
 // }
-function getStyle(stylename){
-    switch(stylename){
-        case 'blue':
-            return "rgba(111,125,255,0.15)";
-        case 'yellow':
-            return "rgba(245,245,87,0.25)";
-        case 'green':
-            return "rgba(115,237,95,0.25)";
-        case 'default':
-            return "rgba(255,171,171,0.25)";
-    }
-    return 'rgba(255,171,171,0.25)';
-}
-function findOffset(textnode){
-    let offset = -1;
-    let parent = textnode.parentElement;
-    let children = parent.childNodes;
-    for(let i = 0; i < children.length; i++){
-        if(children[i] === textnode){
-            offset = i;
-            break;
-        }
-    }
-    return offset;
-}
-function createRangeByTextObj(textobj){
-    let range = document.createRange();
-    let startContainer = document.querySelector(textobj.startContainer.cssSelector).childNodes[textobj.startContainer.offset];
-    let endContainer = document.querySelector(textobj.endContainer.cssSelector).childNodes[textobj.endContainer.offset];
-    range.setStart(startContainer, textobj.startOffset);
-    range.setEnd(endContainer, textobj.endOffset);
-    return range;
-}
 class Sticker {
     savecallback = ()=>{};
     constructor(callback) {
@@ -505,93 +474,6 @@ class Sticker {
             document.head.appendChild(style);
             return style;
         }
-    }
-}
-// 并查集
-function mergeAll(array) {
-    let newArr, didMerge, i;
-    sort(array);
-    do {
-        newArr = [];
-        didMerge = false;
-        i = 0;
-        while (i < array.length) {
-            const curr = array[i];
-            const next = array[i + 1];
-            if (intersects(curr, next)) {
-                newArr.push(merge(curr, next));
-                i++;
-                didMerge = true;
-            } else {
-                newArr.push(curr);
-            }
-            i++;
-        }
-        if (newArr.length > 0) {
-          array = newArr; 
-        }
-    } while (didMerge);
-    return array;
-}
-function sort(array) {
-    array.sort((r1, r2) => {
-        if (r1.y === r2.y) {
-            return r1.x - r2.x;
-        }
-        return r1.y - r2.y;
-    });
-}
-function intersects(r1, r2) {
-    if (!r2) {
-        return false;
-    }
-    // 膨胀大小 b = 1;
-    let b = 0;
-    return !(r2.x > r1.x + r1.width+b
-        || r2.x + r2.width+b < r1.x
-        || r2.y > r1.y + r1.height+b
-        || r2.y + r2.height+b < r1.y
-    );
-}
-function merge(r1, r2) {
-    // const width = r1.width > r2.width ? r1.width : r2.width + Math.abs(r2.x - r1.x);
-    // const height = r1.height > r2.height ? r1.height : r2.height + Math.abs(r2.y - r1.y);
-    const width = r1.x > r2.x ? r1.x - r2.x + r1.width : r2.x - r1.x + r2.width;
-    const height = r1.y > r2.y ? r1.y - r2.y + r1.height : r2.y - r1.y + r2.height;
-    return {
-        x: Math.min(r1.x, r2.x),
-        y: Math.min(r1.y, r2.y),
-        width: width,
-        height: height
-    }
-}
-function getBackGroundColor(element){
-    let cur = element;
-    let backgroundColor = window.getComputedStyle(cur).backgroundColor;
-    // 如果是无色或者继承色，则获取父元素的背景颜色
-    while(backgroundColor == 'rgba(0, 0, 0, 0)' || backgroundColor == 'transparent' || cur?.tagName === 'IMG'){
-        if(cur.parentElement == null) break;
-        else{
-            cur = cur.parentElement;
-            backgroundColor = window.getComputedStyle(cur).backgroundColor;
-        }
-    }
-    // 获得背景颜色，计算明度
-    return backgroundColor?backgroundColor:'white';
-}
-function saveElementAsPic(element){
-    // return Promise.resolve('');
-    let useChrome = false;
-    if(useChrome) return '';
-    else{  
-        // 兼容性好
-        return html2canvas(element,{
-            useCORS: true,
-            logging: false,
-            backgroundColor: getBackGroundColor(element)
-        }).then(canvas => {
-            return String(canvas.toDataURL('image/png'))
-        })
     }
 }
 export {Sticker}
