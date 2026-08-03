@@ -2,14 +2,12 @@ const path = require('path');
 const {merge} = require('webpack-merge');
 const common = require('./webpack.common.js');
 const HtmlWebpackPlugin = require('html-webpack-plugin'); // 生成html文件
-const MiniCssExtractPlugin = require('mini-css-extract-plugin');// 提取css
-const CssMinimizerPlugin = require('css-minimizer-webpack-plugin');// 压缩css
-const TerserPlugin = require('terser-webpack-plugin'); //压缩js
 module.exports = merge(common, {
     mode:'production',
     output: {
         filename: '[name].js',
         path: path.resolve(__dirname, '../build'),
+        clean: true,
     },
     module: {
         rules: [
@@ -63,9 +61,6 @@ module.exports = merge(common, {
             },
             chunks: ['options'],
         }),
-        new MiniCssExtractPlugin({
-            filename: 'style/[name]-bundle-[contenthash:6].css',
-        })
     ],
     optimization: {
         // splitChunks: {
@@ -79,15 +74,5 @@ module.exports = merge(common, {
         //     }
         // },
         minimize:true,
-        minimizer: [
-            new CssMinimizerPlugin(),
-            new TerserPlugin({
-                terserOptions:{
-                    compress: {
-                        drop_console: true, // 屏蔽log
-                    }
-                }
-            })
-        ],
     },
 });

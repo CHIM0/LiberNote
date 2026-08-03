@@ -47,7 +47,7 @@ function SwitchButton({triggerKey, handler, switcher,children}) {
                     setPreState('active');
                     setState('pressed');
                 }
-                if(action === 'mouseleave') setState('active');1
+                if(action === 'mouseleave') setState('active');
                 break;
             case "pressed":
                 if(action === 'mouseup') {

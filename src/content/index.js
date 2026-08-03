@@ -7,9 +7,7 @@ import ElementSelector from "./ElementSelector";
 import Editor from "./Editor";
 import eventBus from "./eventBus";
 // 主过程
-async function loadLibernote(){
-    await registeCSSpaintWorklet();
-    
+function loadLibernote(){
     let libernotePaintLayerRootElement = createSVGRoot();
     let libernoteInteractLayerRootElement = createDIVRoot();
     let paintLayerRoot = ReactDOMClient.createRoot(libernotePaintLayerRootElement);
@@ -52,11 +50,4 @@ function createDIVRoot(){
     return libernoteInteractLayer;
 }
 
-// 注册csspaintworklet, 用于绘制圆滑圆角
-function registeCSSpaintWorklet(){
-    console.log('registe!');
-    let url = chrome.runtime.getURL('smooth-corners.js');
-    console.log(url);
-    return CSS.paintWorklet.addModule(url);
-}
 loadLibernote();

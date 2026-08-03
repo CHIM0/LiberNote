@@ -4,7 +4,6 @@ const common = require('./webpack.common.js');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 const reloadServer = require('./ReloadServer');
 const CompilerGetterPlugin = require('./plugins/CompilerGetterPlugin');
-const MiniCssExtractPlugin = require('mini-css-extract-plugin');// 提取css
 module.exports = merge(common, {
     mode: 'development',
     entry:{
@@ -13,6 +12,7 @@ module.exports = merge(common, {
     output: {
         filename: '[name].js',
         path: path.resolve(__dirname, '../dev'),
+        clean: true,
     },
     devtool: 'cheap-module-source-map',
     devServer: {
@@ -27,9 +27,10 @@ module.exports = merge(common, {
         devMiddleware: {
             writeToDisk: true,
         },
-        onBeforeSetupMiddleware: function(devServer){
+        setupMiddlewares: function(middlewares, devServer){
             reloadServer(devServer);
-        }
+            return middlewares;
+        },
     },
     module: {
         rules: [
@@ -78,8 +79,5 @@ module.exports = merge(common, {
             chunks: ['options'],
         }),
         new CompilerGetterPlugin(),
-        new MiniCssExtractPlugin({
-            filename: 'style/[name]-bundle-[contenthash:6].css',
-        })
     ]
 })

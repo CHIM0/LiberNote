@@ -28,26 +28,9 @@
             "128": "images/icon-128.png"
         }
     },
-    "declarative_net_request": {
-        "rule_resources": [{
-          "id": "ruleset_1",
-          "enabled": true,
-          "path": "rules.json"
-        }]
-    },
     "permissions": [
-        "activeTab",
         "storage",
-        "scripting",
         "tabs",
-        "downloads",
-        "declarativeNetRequest",
-        "declarativeNetRequestFeedback"
-    ],
-    "web_accessible_resources": [
-        {
-            "resources": [ "smooth-corners.js" ],
-            "matches": [ "https://*/*" ]
-        }
+        "downloads"
     ]
 }

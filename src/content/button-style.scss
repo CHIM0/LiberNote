@@ -11,8 +11,8 @@ $default-timing-function: cubic-bezier(0.25, 0.1, 0.25, 1);
     display: inline-block;
     width: 40px;
     height: 40px;
-//    background: #FFFFFF;
-//  border-radius: 10px;
+    background: #FFFFFF;
+    border-radius: 10px;
     transition: 0.3s $default-timing-function all;
     transform: translateY(-1px);
     position: relative;
@@ -21,11 +21,7 @@ $default-timing-function: cubic-bezier(0.25, 0.1, 0.25, 1);
 //    background: linear-gradient(rgb(255, 255, 255), rgb(250, 250, 250));
     // box-shadow: black 2px 2px 4px;
 //    mask-image: paint(smooth-corners);
-    --smooth-corners: 4;
-    --smooth-corners-color: white;
-//    --smooth-corners-shadow: #00000022,0,2,10;
-    background-image: paint(smooth-corners);
-    border: 4px;
+    border: 0;
     overflow: visible;
     filter: drop-shadow(0px 3px 0px gray);
 //    --dev-smooth-corners-color: red;
@@ -34,9 +30,7 @@ $default-timing-function: cubic-bezier(0.25, 0.1, 0.25, 1);
 }
 .libernote-button::after{
     overflow: visible;
-    content: paint(smooth-corners);
-//    background-image: paint(smooth-corners);
-//    --smooth-corners-color: yellow;
+    content: '';
     font-size: 40px;
     position: absolute;
 }

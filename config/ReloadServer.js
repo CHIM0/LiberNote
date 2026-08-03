@@ -1,31 +1,18 @@
-const SSEStream = require('ssestream').default;
 const CompilerGetterPlugin = require('./plugins/CompilerGetterPlugin');
 function ReloadServer(devServer) {
     devServer.app.get('/reload', (req, res, next) => {
-        const sseStream = new SSEStream(req);
         const compiler = CompilerGetterPlugin.compiler;
-        sseStream.pipe(res);
+        res.writeHead(200, {
+            'Cache-Control': 'no-cache',
+            'Connection': 'keep-alive',
+            'Content-Type': 'text/event-stream',
+        });
         let closed = false;
         const reloadPlugin = () => {
             if (!closed) {
-                sseStream.write(
-                    {
-                        event: 'compiled successfully',
-                        retry: 10000,
-                        data: {
-                            action: 'reload extension and refresh active page'
-                        }
-                    },
-                    'utf-8',
-                    (err) => {
-                        if (err) {
-                            console.error(err);
-                        }
-                    },
-                );
-                setTimeout(() => {
-                    sseStream.unpipe(res);
-                }, 100);
+                res.write('event: compiled successfully\n');
+                res.write('retry: 10000\n');
+                res.write(`data: ${JSON.stringify({action: 'reload extension and refresh active page'})}\n\n`);
             }
         };
         compiler.hooks.done.tap(
@@ -34,9 +21,8 @@ function ReloadServer(devServer) {
         );
         res.on('close', () => {
             closed = true;
-            sseStream.unpipe(res);
+            res.end();
         });
-        next();
     });
 }
 module.exports = ReloadServer;

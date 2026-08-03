@@ -60,16 +60,12 @@ $overshoots-timing-function: cubic-bezier(0.175, 0.885, 0.32, 1.10);
         // box-shadow: 0px 0px 0px 1px rgba(0, 0, 0, 1), 0px 1px 0px 1px rgba(0, 0, 0, 1);
         backdrop-filter: blur(15px);
         /* Note: backdrop-filter has minimal browser support */
-        // border-radius: 14px;
+        border-radius: 14px;
         position: fixed;
         left: 50%;
         transform: translateX(-50%);
         bottom: 0px;
         overflow: hidden;
-        mask-image: paint(smooth-corners);
-        --smooth-corners: 8,4;
-//        --smooth-corners-color: white;
-//        --smooth-corners-shadow: #00000022,0,4,10
     }
     .libernote-editor-bottom-middle{
         position: absolute;

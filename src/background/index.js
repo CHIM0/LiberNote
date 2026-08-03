@@ -8,8 +8,3 @@ chrome.storage.onChanged.addListener(function (changes, namespace) {
   });
 import { backgroundClient, createpage } from "../chrome";
 backgroundClient.listen('open',(message) => {createpage(message.params.url)});
-
-
-chrome.declarativeNetRequest.onRuleMatchedDebug.addListener(function (o) {
-  console.log('rule matched:', o);
-});
