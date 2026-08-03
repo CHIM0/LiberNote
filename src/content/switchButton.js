@@ -15,7 +15,7 @@ function SwitchButton({triggerKey, handler, switcher,children}) {
     const [isLongPressed, setIsLongPressed] = useState(false);
     const [timeoutid, setTimeoutid] = useState(null);
     function stateChanger(action){
-        // 清空定时器
+        // 清空定时器 
         switch(state){
             case "normal":
                 if(action === 'mouseenter') setState('normal-hover');
@@ -109,4 +109,5 @@ function SwitchButton({triggerKey, handler, switcher,children}) {
         <div style={{position:"absolute",left:"50%",top:"50%",transform: "translate(-50%,-50%)",opacity:state==='active'?"1":"1",height:"20px"}}>{children}</div>
     </div>)
 }
+
 export default SwitchButton;

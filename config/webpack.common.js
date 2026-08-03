@@ -57,6 +57,7 @@ module.exports = {
         new CopyPlugin({
             patterns: [
                 {from: "./src/manifest.json", to: "manifest.json"},
+                {from: "./src/smooth-corners.js", to: "smooth-corners.js"},
                 {from: "./src/rules.json", to: "rules.json"},
                 {from: "./src/static/images", to: "images"},
             ]

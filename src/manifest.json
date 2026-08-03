@@ -43,5 +43,11 @@
         "downloads",
         "declarativeNetRequest",
         "declarativeNetRequestFeedback"
+    ],
+    "web_accessible_resources": [
+        {
+            "resources": [ "smooth-corners.js" ],
+            "matches": [ "https://*/*" ]
+        }
     ]
 }

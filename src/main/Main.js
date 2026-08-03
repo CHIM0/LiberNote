@@ -1,12 +1,12 @@
-import React, {Component, useEffect, useState} from "react";
+import React, {useEffect, useState} from "react";
 import "./main.scss";
 import logo from "../static/img/logo.png";
-import { Outlet, useNavigate,useParams } from "react-router-dom"
+import {Outlet, useNavigate, useParams} from "react-router-dom"
 import Button from "./Button"
-import SiteContent from "./SiteContent";
 import SiderbarButton from "./SiderbarButton";
-import { NotesStorage } from "../utils";
-import { Input } from "postcss";
+import {NotesStorage} from "../utils";
+import {stringify} from "postcss";
+
 function Main() {
   const [siteList, setSiteList] = useState([]);
   const [noteCount, setNoteCount] = useState(0);
@@ -28,24 +28,25 @@ function Main() {
     });
   },[])
   const downloadHandle = () => {
-    chrome.storage.local.get(null, function(items) { // null implies all items
+      const {storage, downloads} = chrome;
+      storage.local.get(null, function(items) { // null implies all items
       // Convert object to a string.
-      var result = JSON.stringify(items);
+      let result = JSON.stringify(items);
       // Save as file
-      var url = 'data:application/json;base64,' + btoa(unescape(encodeURIComponent(result)));
+      let url = `data:application/json;base64,${btoa(unescape(encodeURIComponent(result)))}`;
       let date = new Date().toLocaleString().split(':').join('_').split('/').join('_').split(' ').join('_');
-      chrome.downloads.download({
+      downloads.download({
           url: url,
           filename: `LiberNote_${date}.json`
       });
     });
   }
   const fileHandler = (e) => {
-    var selectedFile = e.target.files[0];
-    var name = selectedFile.name;//读取选中文件的文件名
-    var size = selectedFile.size;//读取选中文件的大小
+    let selectedFile = e.target.files[0];
+    let name = selectedFile.name;//读取选中文件的文件名
+    let size = selectedFile.size;//读取选中文件的大小
     console.log("文件名:"+name+"大小："+size);
-    var reader = new FileReader();//这里是核心！！！读取操作就是由它完成的。
+    let reader = new FileReader();//这里是核心！！！读取操作就是由它完成的。
       reader.readAsText(selectedFile);//读取文件的内容
       reader.onload = function(){
           console.log("读取结果：", this.result);//当读取完成之后会回调这个函数，然后此时文件的内容存储到了result中。直接操作即可。
@@ -65,8 +66,7 @@ function Main() {
             };
             promises.push(NotesStorage.getNoteList(params.site,item).then(res => {
                 pagelist[item].count = res.length;
-                return;
-            }))
+            }));
         }
         Promise.all(promises).then(() => {
           let count = 0;
@@ -95,6 +95,7 @@ function Main() {
               }
               <Button handler={downloadHandle}></Button>
               <input type="file" accept="application/json" onChange={fileHandler}></input>
+            
             </div>
           </div>
           <Outlet/>

@@ -6,6 +6,7 @@
     height: 100%;
     z-index: 9999;
     pointer-events: none;
+    @import 'nomalize.scss';
 }
 #libernote-interact-layer {
     position: fixed;
@@ -15,4 +16,5 @@
     height: 0;
     overflow: visible;
     z-index: 10000;
+    @import 'nomalize.scss';
 }

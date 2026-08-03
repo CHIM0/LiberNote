@@ -7,7 +7,9 @@ import ElementSelector from "./ElementSelector";
 import Editor from "./Editor";
 import eventBus from "./eventBus";
 // 主过程
-function loadLibernote(){
+async function loadLibernote(){
+    await registeCSSpaintWorklet();
+    
     let libernotePaintLayerRootElement = createSVGRoot();
     let libernoteInteractLayerRootElement = createDIVRoot();
     let paintLayerRoot = ReactDOMClient.createRoot(libernotePaintLayerRootElement);
@@ -39,10 +41,22 @@ function createSVGRoot(){
     return libernotePaintLayer;
 }
 // 创建DIV元素作为交互层的root
+/**
+ * 创建交互层的根元素
+ * @returns {HTMLDivElement} 交互层的根DIV元素
+ */
 function createDIVRoot(){
     let libernoteInteractLayer = document.createElement('div');
     libernoteInteractLayer.setAttribute('id','libernote-interact-layer');
     document.body.appendChild(libernoteInteractLayer);
     return libernoteInteractLayer;
+}
+
+// 注册csspaintworklet, 用于绘制圆滑圆角
+function registeCSSpaintWorklet(){
+    console.log('registe!');
+    let url = chrome.runtime.getURL('smooth-corners.js');
+    console.log(url);
+    return CSS.paintWorklet.addModule(url);
 }
 loadLibernote();

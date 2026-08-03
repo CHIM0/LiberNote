@@ -3,7 +3,7 @@ import "./notecontainer.scss";
 function NoteContainer({note}) {
     return (
         <div>
-            haha
+            
         </div>
     )
 }

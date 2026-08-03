@@ -65,11 +65,13 @@ class Sticker {
     savecallback = ()=>{};
     constructor(callback) {
         console.log('create new sticker');
+        this.lock = false;
         this.cssSelectors = {};
-        NotesStorage.getCurPageNotes().then(notes => {
+        NotesStorage.getCurPageNotes().then(async(notes) => {
             console.log('当前页面笔记列表',notes);
             let ranges = []
             for(let note of notes){
+                // await this.waitfunction();
                 if(note.type === 'element'){
                     console.log('cssSelector',note.cssSelector);
                     if(!document.querySelector(note.cssSelector)){
@@ -169,7 +171,15 @@ class Sticker {
         console.log(ranges)
         this.savecallback(ranges);
     }
-    setStyleInner(styleElement, element, svgContent){
+    waitfunction(){
+        return new Promise((resolve, _)=>{
+            setTimeout(()=>{
+                resolve();
+            }, 1000)
+        })
+    }
+
+    async setStyleInner(styleElement, element, svgContent){
         let {svg,shift} = svgContent;
         let cssSelector = getCssSelector(element);
         let rectShape = element.getBoundingClientRect();
