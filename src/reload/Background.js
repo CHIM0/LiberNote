@@ -6,7 +6,7 @@ chrome.tabs.create({ url: chrome.runtime.getURL("/main.html"), active: false });
 // chrome.tabs.create({ url: chrome.runtime.getURL("/options.html"), active: false});
 let eventSource;
 function startEvenSource(){
-    eventSource = new EventSource('http://localhost:8080/reload/');
+    eventSource = new EventSource('http://localhost:8081/reload/');
     eventSource.addEventListener('compiled successfully', () => {
         chrome.tabs.query({ active: true }, async (tabs) => {
             if (tabs.length > 0) {

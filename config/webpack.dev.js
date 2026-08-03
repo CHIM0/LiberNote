@@ -16,7 +16,7 @@ module.exports = merge(common, {
     },
     devtool: 'cheap-module-source-map',
     devServer: {
-        port: 8080,
+        port: 8081,
         client: false,
         hot: false,
         static: {
