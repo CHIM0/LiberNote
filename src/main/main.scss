@@ -66,3 +66,36 @@ body {
         border-radius: 10px;
     }
 }
+.backup-actions{
+    display: grid;
+    gap: 10px;
+    margin-top: 24px;
+
+    button,
+    label{
+        border: 1px solid #000;
+        border-radius: 8px;
+        background: #fff;
+        cursor: pointer;
+        font: inherit;
+        padding: 8px 10px;
+        text-align: center;
+    }
+
+    input{
+        display: none;
+    }
+
+    p{
+        font-size: 13px;
+        margin: 0;
+    }
+}
+.empty-state{
+    align-self: center;
+    border: 2px dashed #999;
+    border-radius: 12px;
+    color: #666;
+    margin: 40px;
+    padding: 32px;
+}

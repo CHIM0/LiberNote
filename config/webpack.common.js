@@ -52,7 +52,11 @@ module.exports = {
         new CopyPlugin({
             patterns: [
                 {from: "./src/manifest.json", to: "manifest.json"},
-                {from: "./src/static/images", to: "images"},
+                {
+                    from: "./src/static/images",
+                    to: "images",
+                    globOptions: {ignore: ['**/.DS_Store']},
+                },
             ]
         }),
     ],

@@ -1,5 +1,18 @@
 # LiberNote Preview Readme
 
+> 2026 restart status: the project now has a reproducible Node 22 toolchain, automated baseline tests, a reduced Manifest V3 permission set, and working JSON backup restore. See [DEVELOPMENT.md](DEVELOPMENT.md) for setup and verification.
+
+## 开发启动
+
+```bash
+nvm use
+npm ci
+npm test
+npm run dev
+```
+
+打开 `chrome://extensions`，开启开发者模式并加载仓库中的 `dev` 目录。生产构建使用 `npm run build`，产物位于 `build`。
+
 ![icon-512](IMG/icon-512.png)
 
 ## 说明

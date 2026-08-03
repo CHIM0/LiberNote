@@ -1,7 +1,7 @@
 // 检查网页有多少元素，以及其中多少元素使用了带内容的after，before伪类选择器样式
-import { nanoid } from "nanoid";
-import {get, set, remove} from "../chrome";
+import {get, set, remove, getAll, replaceAll} from "../chrome";
 import getCssSelector from "../content/cssGetter";
+import {validateBackup} from './backup';
 function pseudoTest(){
     var elements = document.querySelectorAll('*');
     var count = 0;
@@ -78,13 +78,13 @@ const NotesStorage = {
     // 获取指定网页下路径列表
     getPageList(hostname){
         hostname = hostname ? hostname : window.location.hostname;
-        return get(hostname).then(res=>res['pathnamelist']);
+        return get(hostname).then(res=>res?.pathnamelist ?? []);
     },
     // 获取指定网页下路径下的笔记列表
     getNoteList(hostname, pathname){
         hostname = hostname ? hostname : window.location.hostname;
         pathname = pathname ? pathname : window.location.pathname;
-        return get(hostname+pathname).then(res=>res['notelist']);
+        return get(hostname+pathname).then(res=>res?.notelist ?? []);
     },
     // 修改笔记
     changeNote(nanoID,{style,comment,pic}){
@@ -106,6 +106,7 @@ const NotesStorage = {
             cssSelector: getCssSelector(element),
             pathname: window.location.pathname,
             hostname: window.location.hostname,
+            url: window.location.href,
         }
         let addhostnameList = get('hostnamelist').then(res=>{
             res = res?res:[];
@@ -139,7 +140,7 @@ const NotesStorage = {
         let note = {
             type: "range",
             noteid: nanoID,
-            style: style?style:"defalut",
+            style: style?style:"default",
             comment: comment ? comment : "",
             startContainer: {
                 cssSelector: getCssSelector(range.startContainer.parentElement),
@@ -153,6 +154,7 @@ const NotesStorage = {
             endOffset: range.endOffset,
             pathname: window.location.pathname,
             hostname: window.location.hostname,
+            url: window.location.href,
             text: range.toString(),
         }
         let addhostnameList = get('hostnamelist').then(res=>{
@@ -230,10 +232,11 @@ const NotesStorage = {
     async getCurSiteNotes(){
         let hostname = window.location.hostname;
         let temp = await get(hostname);
-        let pathnamelist = temp.pathnamelist;
+        let pathnamelist = temp?.pathnamelist ?? [];
         let notes = [];
         for(let i=0;i<pathnamelist.length;i++){
-            let notelist = await get(hostname+pathnamelist[i]);
+            let page = await get(hostname+pathnamelist[i]);
+            let notelist = page?.notelist ?? [];
             for(let j=0;j<notelist.length;j++){
                 let note = await get(notelist[j]);
                 notes.push(note);
@@ -246,7 +249,13 @@ const NotesStorage = {
             res['dirty'] = true;
             return set(nanoID, res);
         })
-    }
+    },
+    exportData(){
+        return getAll();
+    },
+    importData(data){
+        return replaceAll(validateBackup(data));
+    },
 }
 function findOffset(textnode){
     let offset = -1;

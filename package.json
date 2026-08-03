@@ -1,7 +1,8 @@
 {
   "name": "libernote",
-  "version": "1.0.0",
-  "description": "",
+  "version": "0.1.0",
+  "description": "A local-first Chrome extension for annotating web pages.",
+  "private": true,
   "main": "index.js",
   "scripts": {
     "test": "vitest run",

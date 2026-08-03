@@ -21,4 +21,20 @@ function remove(key) {
         });
     });
 }
-export { set, get, remove };
+function getAll() {
+    return new Promise((resolve) => {
+        chrome.storage.local.get(null, (result) => {
+            resolve(result);
+        });
+    });
+}
+function replaceAll(items) {
+    return new Promise((resolve) => {
+        chrome.storage.local.clear(() => {
+            chrome.storage.local.set(items, () => {
+                resolve(items);
+            });
+        });
+    });
+}
+export { set, get, remove, getAll, replaceAll };

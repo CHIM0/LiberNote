@@ -1,82 +1,46 @@
 import React, {useEffect, useState} from "react";
 import "./main.scss";
 import logo from "../static/img/logo.png";
-import {Outlet, useNavigate, useParams} from "react-router-dom"
-import Button from "./Button"
 import SiderbarButton from "./SiderbarButton";
+import SiteContent from './SiteContent';
 import {NotesStorage} from "../utils";
-import {stringify} from "postcss";
 
 function Main() {
   const [siteList, setSiteList] = useState([]);
-  const [noteCount, setNoteCount] = useState(0);
-  const navigate = useNavigate();
-  const params = useParams();
+  const [selectedSite, setSelectedSite] = useState(null);
+  const [status, setStatus] = useState('');
+  const [dataVersion, setDataVersion] = useState(0);
+
   useEffect(() => {
-    // 初始化路由，选择最新的路由
-    // 获取网页列表
-    console.log('init', params.site, params.path);
     NotesStorage.getSiteList().then(res => {
       setSiteList(res);
-      if(params.site&&params.path){
-        navigate(`/notes/${params.site}/${params.path}`);
-      }else{
-        if(res.length > 0){
-          navigate(`/notes/${res[0]}`);
-        }
-      }
+      setSelectedSite(current => current && res.includes(current) ? current : res[0] ?? null);
     });
-  },[])
-  const downloadHandle = () => {
-      const {storage, downloads} = chrome;
-      storage.local.get(null, function(items) { // null implies all items
-      // Convert object to a string.
-      let result = JSON.stringify(items);
-      // Save as file
-      let url = `data:application/json;base64,${btoa(unescape(encodeURIComponent(result)))}`;
-      let date = new Date().toLocaleString().split(':').join('_').split('/').join('_').split(' ').join('_');
-      downloads.download({
-          url: url,
-          filename: `LiberNote_${date}.json`
-      });
-    });
-  }
-  const fileHandler = (e) => {
-    let selectedFile = e.target.files[0];
-    let name = selectedFile.name;//读取选中文件的文件名
-    let size = selectedFile.size;//读取选中文件的大小
-    console.log("文件名:"+name+"大小："+size);
-    let reader = new FileReader();//这里是核心！！！读取操作就是由它完成的。
-      reader.readAsText(selectedFile);//读取文件的内容
-      reader.onload = function(){
-          console.log("读取结果：", this.result);//当读取完成之后会回调这个函数，然后此时文件的内容存储到了result中。直接操作即可。
-          console.log("读取结果转为JSON：");
-          let json = JSON.parse(this.result);
-          console.log(json);
-      };
-  }
-  useEffect(() => {
-    if(!params.site)return;
-    let pagelist = {};
-    NotesStorage.getPageList(params.site).then(res => {
-        let promises = [];
-        for(let item of res){
-            pagelist[item] = {
-                count:0
-            };
-            promises.push(NotesStorage.getNoteList(params.site,item).then(res => {
-                pagelist[item].count = res.length;
-            }));
-        }
-        Promise.all(promises).then(() => {
-          let count = 0;
-            Object.keys(pagelist).forEach(item => {
-              pagelist[item].count && (count += pagelist[item].count);
-            })
-            setNoteCount(count);
-        })
-    })
-}, [params.site])
+  }, [dataVersion]);
+
+  const downloadHandle = async () => {
+    const items = await NotesStorage.exportData();
+    const blob = new Blob([JSON.stringify(items, null, 2)], {type: 'application/json'});
+    const url = URL.createObjectURL(blob);
+    const date = new Date().toISOString().replaceAll(':', '-');
+    chrome.downloads.download({url, filename: `LiberNote_${date}.json`}, () => URL.revokeObjectURL(url));
+  };
+
+  const fileHandler = async (event) => {
+    const selectedFile = event.target.files?.[0];
+    if (!selectedFile) return;
+    try {
+      const data = JSON.parse(await selectedFile.text());
+      await NotesStorage.importData(data);
+      setDataVersion(version => version + 1);
+      setStatus('导入完成');
+    } catch (error) {
+      setStatus(`导入失败：${error.message}`);
+    } finally {
+      event.target.value = '';
+    }
+  };
+
     return (
         <div className="main-content">
           <div className="sider">
@@ -86,19 +50,25 @@ function Main() {
             <div className="site-content-sider">
               {
                 siteList.map((item,index)=>{
-                  return <SiderbarButton className="siderbarbutton" key={index} path={'notes/'+item}>
-                    <div className="icon" style={{backgroundImage: `url('http://${item}/favicon.ico')`,backgroundColor:"black"}}></div>
+                  return <SiderbarButton key={item} active={selectedSite === item} onClick={() => setSelectedSite(item)}>
+                    <div className="icon" style={{backgroundImage: `url('https://${item}/favicon.ico')`,backgroundColor:"black"}}></div>
                     <span className="siderbar-button-text"> {item} </span> 
-                    <span className="siderbar-button-num" style={{opacity: params.site === item?1:0}}>{params.site === item?noteCount:''}</span>
                   </SiderbarButton>
                 })
               }
-              <Button handler={downloadHandle}></Button>
-              <input type="file" accept="application/json" onChange={fileHandler}></input>
-            
+              <div className="backup-actions">
+                <button type="button" onClick={downloadHandle}>导出备份</button>
+                <label>
+                  导入备份
+                  <input type="file" accept="application/json" onChange={fileHandler}/>
+                </label>
+                {status && <p role="status">{status}</p>}
+              </div>
             </div>
           </div>
-          <Outlet/>
+          {selectedSite ? <SiteContent key={`${selectedSite}-${dataVersion}`} site={selectedSite}/> : (
+            <div className="empty-state">还没有笔记。打开网页并使用 LiberNote 创建第一条笔记。</div>
+          )}
         </div>
     );
 }

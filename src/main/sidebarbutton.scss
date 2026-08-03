@@ -9,8 +9,17 @@
     padding-left: 10px;
     padding-right: 10px;
     color:black;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    font: inherit;
+    width: 100%;
     text-decoration: none;
     margin-top: 10px; 
+}
+.sidebar-button[aria-pressed="true"]{
+    background: #E8E8E8;
+    box-shadow: 0 0 0 2px #000000;
 }
 .siderbar-button-text{
     display: inline-block;

@@ -1,47 +1,42 @@
-import React, {Component, useEffect, useState} from "react";
-import { Outlet,useParams, useNavigate } from "react-router-dom";
+import React, {useEffect, useState} from "react";
 import SidebarButton from "./SiderbarButton";
 import { NotesStorage } from "../utils";
-function SiteContent(){
-    const params = useParams();
+import PathContent from './PathContent';
+function SiteContent({site}){
     const [pageList, setPageList] = useState({});
-    const navigate = useNavigate();
+    const [selectedPath, setSelectedPath] = useState(null);
     useEffect(() => {
-        if(!params.site)return;
         let pagelist = {};
-        NotesStorage.getPageList(params.site).then(res => {
+        NotesStorage.getPageList(site).then(res => {
             let promises = [];
             for(let item of res){
                 pagelist[item] = {
                     count:0
                 };
-                promises.push(NotesStorage.getNoteList(params.site,item).then(res => {
+                promises.push(NotesStorage.getNoteList(site,item).then(res => {
                     pagelist[item].count = res.length;
-                    return;
-                }))
+                }));
             }
             Promise.all(promises).then(() => {
                 setPageList(pagelist);
-            })
-            if(res.length > 0){
-                navigate(`/notes/${params.site}/${res[0].split('/').join('-LN-')}`);
-            };
-        })
-    }, [params.site])
+                setSelectedPath(current => current && res.includes(current) ? current : res[0] ?? null);
+            });
+        });
+    }, [site]);
     return(
         <div className="site-content">
             <div className="path-main">
                 <div className="path-content-sider">
                     {
                         Object.keys(pageList).map((item,index)=>{
-                            return <SidebarButton key={index} path={'/notes/'+params.site+'/'+item.split('/').join('-LN-')}>
+                            return <SidebarButton key={item} active={selectedPath === item} onClick={() => setSelectedPath(item)}>
                                 <span className="siderbar-button-text-long"> {item} </span>
                                 <span className="siderbar-button-num">{pageList[item].count}</span>
                             </SidebarButton>
                         })
                     }
                 </div>
-                <Outlet />
+                {selectedPath ? <PathContent site={site} path={selectedPath}/> : <div className="path-content">这个站点还没有笔记。</div>}
             </div>
         </div>
     )
