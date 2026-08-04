@@ -566,6 +566,7 @@ class Sticker {
         let ID = getCssSelector(element);
         let res = document.getElementById(ID);
         if (res){
+            res.setAttribute('data-libernote-snapshot-exclude','');
             console.log('有现成的样式');
             if(!this.cssSelectors[ID]){
                 this.cssSelectors[ID] = {
@@ -580,6 +581,7 @@ class Sticker {
             // 创建新样式
             let style = document.createElement('style');
             style.id = ID;
+            style.setAttribute('data-libernote-snapshot-exclude','');
             this.cssSelectors[ID] = {
                 elementObj: null,
                 textObj:[]

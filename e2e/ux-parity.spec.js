@@ -140,6 +140,7 @@ test('restores a dynamic SPA element and uses DOM as the notebook primary repres
   expect(elementNote.anchor.version).toBe(1);
   expect(elementNote.anchor.attributes['data-testid']).toBe('dynamic-card');
   expect(elementNote.domSnapshot.html).toContain('Dynamic lesson');
+  expect(elementNote.domSnapshot.pseudoCss).not.toContain('data:image/svg+xml');
   await page.waitForTimeout(300);
   const settledItems = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
   const settledElementNote = settledItems[elementNote.noteid];

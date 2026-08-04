@@ -6,7 +6,7 @@ const URL_ATTRIBUTES = ['src', 'href', 'poster', 'action', 'formaction', 'xlink:
 const BLOCKED_ELEMENTS = 'script,iframe,frame,frameset,object,embed,portal,base,meta,link,style';
 const UNSUPPORTED_ELEMENTS = 'canvas,video,iframe,frame,object,embed,portal';
 const CAPTURED_STYLE_PROPERTIES = [
-    'display', 'visibility', 'opacity', 'position', 'inset', 'top', 'right', 'bottom', 'left', 'z-index',
+    'display', 'visibility', 'opacity', 'pointer-events', 'position', 'inset', 'top', 'right', 'bottom', 'left', 'z-index',
     'box-sizing', 'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height',
     'margin', 'margin-block', 'margin-inline', 'padding', 'padding-block', 'padding-inline',
     'border', 'border-width', 'border-style', 'border-color', 'border-radius', 'outline', 'outline-offset',
@@ -378,10 +378,19 @@ function captureDomSnapshotWhenIdle(element, options) {
     const windowRef = element?.ownerDocument?.defaultView;
     return new Promise((resolve, reject) => {
         const capture = () => {
+            const excludedStyleSheets = Array.from(
+                element?.ownerDocument?.querySelectorAll('style[data-libernote-snapshot-exclude]') ?? []
+            )
+                .map(style => style.sheet)
+                .filter(Boolean)
+                .map(sheet => ({sheet, disabled: sheet.disabled}));
             try {
+                for (const {sheet} of excludedStyleSheets) sheet.disabled = true;
                 resolve(captureDomSnapshot(element, options));
             } catch (error) {
                 reject(error);
+            } finally {
+                for (const {sheet, disabled} of excludedStyleSheets) sheet.disabled = disabled;
             }
         };
         if (typeof windowRef?.requestIdleCallback === 'function') {

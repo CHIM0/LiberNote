@@ -10,7 +10,7 @@ import {
 describe('DOM snapshot module', () => {
     it('captures styled nested DOM while removing executable content', () => {
         document.body.innerHTML = `
-            <article id="card" style="color: rgb(10, 20, 30); padding: 12px" onclick="steal()">
+            <article id="card" style="color: rgb(10, 20, 30); padding: 12px; pointer-events: none" onclick="steal()">
                 <h2>Preserved heading</h2>
                 <img src="/cover.png" onerror="steal()">
                 <a href="javascript:steal()">unsafe link</a>
@@ -23,6 +23,7 @@ describe('DOM snapshot module', () => {
         expect(snapshot.html).toContain('<article');
         expect(snapshot.html).toContain('Preserved heading');
         expect(snapshot.html).toContain('color:rgb(10, 20, 30)');
+        expect(snapshot.html).toContain('pointer-events:none');
         expect(snapshot.html).not.toContain('onclick');
         expect(snapshot.html).not.toContain('onerror');
         expect(snapshot.html).not.toContain('javascript:');
