@@ -100,6 +100,7 @@ class Sticker {
                     const latestNote = this.elementNotes.get(note.noteid) ?? currentNote;
                     this.repaintElement(result.element, note.noteid, latestNote.comment, latestNote.style);
                     this.watchElementSize(result.element, note.noteid);
+                    this.upgradeDomSnapshotAnimations(result.element, note.noteid, latestNote);
                 }
             }else if(boundElement){
                 this.stopElementResizeWatch(note.noteid);
@@ -108,6 +109,13 @@ class Sticker {
             }
         });
         this.anchorWatches.set(note.noteid, stop);
+    }
+    upgradeDomSnapshotAnimations(element, noteid, note){
+        if(!note.domSnapshot || Object.hasOwn(note.domSnapshot, 'animationCss')) return;
+        const domSnapshot = captureDomSnapshot(element);
+        if(!domSnapshot) return;
+        this.elementNotes.set(noteid, {...note, domSnapshot});
+        NotesStorage.changeNote(noteid,{domSnapshot});
     }
     watchElementSize(element, noteid){
         this.stopElementResizeWatch(noteid);

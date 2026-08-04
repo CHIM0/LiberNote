@@ -26,6 +26,7 @@ const CAPTURED_STYLE_PROPERTIES = [
     'list-style', 'list-style-position', 'list-style-type', 'list-style-image',
     'object-fit', 'object-position', 'image-rendering',
     'transform', 'transform-origin', 'transform-box', 'perspective', 'perspective-origin',
+    'transition', 'transition-property', 'transition-duration', 'transition-delay', 'transition-timing-function',
     'filter', 'backdrop-filter', 'mix-blend-mode', 'isolation',
     'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap',
     'stroke-linejoin', 'stroke-dasharray', 'paint-order', 'shape-rendering',
@@ -90,6 +91,75 @@ function capturePseudoStyles(source, clone, windowRef, index) {
     return rules;
 }
 
+function cssPropertyName(property) {
+    if (property.startsWith('--')) return property;
+    return property.replace(/[A-Z]/g, character => `-${character.toLowerCase()}`);
+}
+
+function serializeAnimationFrame(frame) {
+    const declarations = [];
+    for (const [property, value] of Object.entries(frame)) {
+        if (['offset', 'computedOffset', 'easing', 'composite'].includes(property)) continue;
+        if (value !== undefined && value !== null) declarations.push(`${cssPropertyName(property)}:${value}`);
+    }
+    if (frame.easing && frame.easing !== 'linear') {
+        declarations.push(`animation-timing-function:${frame.easing}`);
+    }
+    const offset = Number.isFinite(frame.computedOffset) ? frame.computedOffset : frame.offset;
+    return `${Math.max(0, Math.min(1, Number(offset) || 0)) * 100}%{${declarations.join(';')}}`;
+}
+
+function milliseconds(value) {
+    const number = Number(value);
+    return `${Number.isFinite(number) ? number : 0}ms`;
+}
+
+function captureAnimationStyles(source, clone, nodeIndex) {
+    if (typeof source.getAnimations !== 'function') return [];
+    const animations = source.getAnimations().filter(animation => animation.effect?.target === source);
+    const records = [];
+    const keyframeRules = [];
+    for (let animationIndex = 0; animationIndex < animations.length; animationIndex++) {
+        const animation = animations[animationIndex];
+        if (typeof animation.effect?.getKeyframes !== 'function' || typeof animation.effect?.getTiming !== 'function') continue;
+        const frames = animation.effect.getKeyframes();
+        if (frames.length === 0) continue;
+        const timing = animation.effect.getTiming();
+        const name = `libernote-snapshot-${nodeIndex}-${animationIndex}`;
+        keyframeRules.push(`@keyframes ${name}{${frames.map(serializeAnimationFrame).join('')}}`);
+        const pseudoElement = ['::before', '::after'].includes(animation.effect.pseudoElement)
+            ? animation.effect.pseudoElement
+            : '';
+        records.push({name, timing, playState: animation.playState, pseudoElement});
+    }
+    if (records.length === 0) return [];
+    clone.setAttribute('data-libernote-animation-node', String(nodeIndex));
+    const recordsByTarget = new Map();
+    for (const record of records) {
+        const targetRecords = recordsByTarget.get(record.pseudoElement) ?? [];
+        targetRecords.push(record);
+        recordsByTarget.set(record.pseudoElement, targetRecords);
+    }
+    const animationRules = Array.from(recordsByTarget, ([pseudoElement, targetRecords]) => {
+        const values = property => targetRecords.map(record => property(record)).join(',');
+        const declarations = [
+            `animation-name:${values(record => record.name)}!important`,
+            `animation-duration:${values(record => milliseconds(record.timing.duration))}!important`,
+            `animation-delay:${values(record => milliseconds(record.timing.delay))}!important`,
+            `animation-iteration-count:${values(record => record.timing.iterations === Infinity ? 'infinite' : record.timing.iterations)}!important`,
+            `animation-direction:${values(record => record.timing.direction ?? 'normal')}!important`,
+            `animation-fill-mode:${values(record => record.timing.fill === 'auto' ? 'none' : record.timing.fill ?? 'none')}!important`,
+            `animation-timing-function:${values(record => record.timing.easing ?? 'linear')}!important`,
+            `animation-play-state:${values(record => record.playState === 'paused' ? 'paused' : 'running')}!important`,
+        ];
+        return `[data-libernote-animation-node="${nodeIndex}"]${pseudoElement}{${declarations.join(';')}}`;
+    });
+    return [
+        ...keyframeRules,
+        ...animationRules,
+    ];
+}
+
 function sanitizeClone(clone, baseUrl) {
     for (const blocked of Array.from(clone.querySelectorAll(BLOCKED_ELEMENTS))) blocked.remove();
     const elements = [clone, ...clone.querySelectorAll('*')];
@@ -136,10 +206,12 @@ function captureDomSnapshot(element, {maxNodes = MAX_SNAPSHOT_NODES} = {}) {
     if (sources.some(node => node.scrollTop !== 0 || node.scrollLeft !== 0)) return null;
     const clones = [clone, ...clone.querySelectorAll('*')];
     const pseudoRules = [];
+    const animationRules = [];
     for (let index = 0; index < sources.length; index++) {
         copyRuntimeState(sources[index], clones[index]);
         copyComputedStyle(sources[index], clones[index], windowRef);
         pseudoRules.push(...capturePseudoStyles(sources[index], clones[index], windowRef, index));
+        animationRules.push(...captureAnimationStyles(sources[index], clones[index], index));
     }
     const baseUrl = documentRef.location?.href ?? windowRef.location?.href ?? '';
     sanitizeClone(clone, baseUrl);
@@ -153,6 +225,7 @@ function captureDomSnapshot(element, {maxNodes = MAX_SNAPSHOT_NODES} = {}) {
         height: Math.max(1, Math.ceil(rect.height || element.scrollHeight || 1)),
         html,
         pseudoCss: pseudoRules.join(''),
+        animationCss: animationRules.join(''),
     };
 }
 
@@ -176,7 +249,8 @@ function createSnapshotDocument(snapshot) {
     const width = Math.max(1, Math.ceil(snapshot.width));
     const height = Math.max(1, Math.ceil(snapshot.height));
     const pseudoCss = String(snapshot.pseudoCss ?? '').replace(/<\//g, '<\\/');
-    return `<!doctype html><html><head><meta charset="utf-8"><base href="${escapeHtmlAttribute(snapshot.baseUrl ?? '')}"><style>html,body{margin:0;padding:0;width:${width}px;min-height:${height}px;overflow:hidden;background:transparent}*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}${pseudoCss}</style></head><body>${snapshot.html}</body></html>`;
+    const animationCss = String(snapshot.animationCss ?? '').replace(/<\//g, '<\\/');
+    return `<!doctype html><html><head><meta charset="utf-8"><base href="${escapeHtmlAttribute(snapshot.baseUrl ?? '')}"><style>html,body{margin:0;padding:0;width:${width}px;min-height:${height}px;overflow:hidden;background:transparent}*,*::before,*::after{caret-color:transparent!important}${pseudoCss}${animationCss}</style></head><body>${snapshot.html}</body></html>`;
 }
 
 export { captureDomSnapshot, createSnapshotDocument, isValidDomSnapshot };

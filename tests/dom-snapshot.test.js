@@ -46,6 +46,39 @@ describe('DOM snapshot module', () => {
         expect(createSnapshotDocument({version: 1})).toBeNull();
     });
 
+    it('serializes running animation keyframes and timing into the snapshot document', () => {
+        document.body.innerHTML = '<article id="card"><span class="dot">Animated</span></article>';
+        const dot = document.querySelector('.dot');
+        dot.getAnimations = () => [{
+            playState: 'running',
+            effect: {
+                target: dot,
+                getKeyframes: () => [
+                    {computedOffset: 0, easing: 'linear', opacity: '0.2', transform: 'translateX(0px)'},
+                    {computedOffset: 1, easing: 'linear', opacity: '1', transform: 'translateX(24px)'},
+                ],
+                getTiming: () => ({
+                    duration: 600,
+                    delay: 0,
+                    iterations: Infinity,
+                    direction: 'alternate',
+                    fill: 'none',
+                    easing: 'linear',
+                }),
+            },
+        }];
+
+        const snapshot = captureDomSnapshot(document.querySelector('#card'));
+        const source = createSnapshotDocument(snapshot);
+
+        expect(snapshot.html).toContain('data-libernote-animation-node="1"');
+        expect(snapshot.animationCss).toContain('@keyframes libernote-snapshot-1-0');
+        expect(snapshot.animationCss).toContain('animation-duration:600ms!important');
+        expect(snapshot.animationCss).toContain('animation-iteration-count:infinite!important');
+        expect(source).not.toContain('animation:none');
+        expect(source).not.toContain('transition:none');
+    });
+
     it('returns null so callers can fall back to a screenshot when a subtree is too large', () => {
         document.body.innerHTML = '<div id="large"><i></i><i></i></div>';
         expect(captureDomSnapshot(document.querySelector('#large'), {maxNodes: 2})).toBeNull();
