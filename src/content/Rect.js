@@ -1,40 +1,6 @@
 import React,{useMemo} from 'react';
 import "./Animation.scss";
 import "./selected-rect.scss"
-// TODO 渐出动画
-    // 创建文本选择框
-// function Rect({element,className,opacity,translate, pointPosition}) {
-//     if(element == null) return;
-//     let shape = element.getBoundingClientRect();
-//     let min = Math.min(shape.width,shape.height);
-//     let max = Math.max(shape.width,shape.height);
-//     return (<>
-//         <defs>
-//             <radialGradient id="element_seleted_rect_radiaGradient" 
-//                 cx="0" cy="0" r="1" 
-//                 gradientUnits="userSpaceOnUse"
-//                 gradientTransform={`translate(${pointPosition.x} ${pointPosition.y}) rotate(90) scale(${max} ${max})`}
-//             >
-//             <stop stopColor="black" stopOpacity="0.05"/>
-//             <stop offset="1" stopOpacity="0.15"/>
-//             </radialGradient>
-//         </defs>
-//         <rect
-//             className={`selected-rect ${className}`} 
-//             opacity={opacity}
-//             width={shape.width}
-//             height={shape.height} 
-//             x={shape.left}
-//             y={shape.top}
-//             fill="url(#element_seleted_rect_radiaGradient)"
-//             transform={`translate(${translate.x} ${translate.y})`}
-//             rx={Math.min(min/10,10)}
-//             strokeWidth={0.5}
-//             stroke='black'>
-//         </rect>
-//     </>
-//     )
-// }
 // 获取元素的真实背景颜色
 function isDark(element){
     let cur = element;
@@ -82,17 +48,22 @@ function Rect({element,className,opacity,translate, pointPosition}) {
         x: staticWithElement.shape.left + Math.min(translate.x,0),
         y: staticWithElement.shape.top + Math.min(translate.y,0),
     }
+    const stroke = staticWithElement.darkmode ? 'rgba(198,207,255,0.98)' : 'rgba(98,116,245,0.98)';
+    const fill = staticWithElement.darkmode ? 'rgba(164,177,255,0.16)' : 'rgba(98,116,245,0.10)';
+    const radius = Math.min(Math.max(staticWithElement.min/8, 8), 16);
     return (<>
-        <defs>
-            <radialGradient id="element_seleted_rect_radiaGradient" 
-                cx="0" cy="0" r="1" 
-                gradientUnits="userSpaceOnUse"
-                gradientTransform={`translate(${pointPosition.x} ${pointPosition.y}) rotate(90) scale(${staticWithElement.max} ${staticWithElement.max})`}
-            >
-            <stop stopColor={staticWithElement.darkmode?'white':'black'} stopOpacity={staticWithElement.darkmode?0.10:0.05}/>
-            <stop offset="1" stopOpacity={staticWithElement.darkmode?0.05:0.15}/>
-            </radialGradient>
-        </defs>
+        <rect
+            className="selected-rect-glow"
+            opacity={opacity}
+            width={rectShape.width + 6}
+            height={rectShape.height + 6}
+            x={rectShape.x - 3}
+            y={rectShape.y - 3}
+            fill="none"
+            rx={radius + 3}
+            strokeWidth={6}
+            stroke={stroke}
+        />
         <rect
             className={`selected-rect ${className}`} 
             opacity={opacity}
@@ -100,11 +71,10 @@ function Rect({element,className,opacity,translate, pointPosition}) {
             height={rectShape.height} 
             x={rectShape.x}
             y={rectShape.y}
-            fill="url(#element_seleted_rect_radiaGradient)"
-            // transform={`translate(${translate.x} ${translate.y})`}
-            rx={Math.min(staticWithElement.min/10,10)}
-            strokeWidth={1}
-            stroke={staticWithElement.darkmode?'rgba(255,255,255,1)':'rgba(0,0,0,1)'}>
+            fill={fill}
+            rx={radius}
+            strokeWidth={1.5}
+            stroke={stroke}>
         </rect>
     </>
     )

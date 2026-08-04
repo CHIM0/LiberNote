@@ -1,22 +1,13 @@
 import React,{useEffect, useState, useRef} from 'react';
 import {flushSync} from 'react-dom';
+import {ListBullets, NotePencil, PencilSimple, Power, Trash} from '@phosphor-icons/react';
 import eventBus from './eventBus';
 import "./editor-style.scss";
 import SwitchButton from './switchButton';
 import Button from './Button';
-import Dropdown from './Dropdown';
 import {contentClient, ChromeMessage} from '../chrome'
 import { Sticker } from './sticker';
 import { mergeAll } from './utils';
-import pin from "../static/img/pin.png"
-import shutdown from "../static/img/shutdown.png"
-import add_link from "../static/img/add_link.png"
-import enter_key from "../static/img/enter_key.png"
-import list from "../static/img/list.png"
-import note from "../static/img/note.png"
-import trashcan from "../static/img/trashcan.png"
-import edit from "../static/img/edit.png"
-import { nanoid } from 'nanoid';
 import TouchColorPalette from './TouchColorPalette';
 import TouchNotePreview from './TouchNotePreview';
 import {isTouchInput, MARK_COLORS} from './touch';
@@ -346,12 +337,15 @@ function Editor({rects}) {
         eventBus.emit('touch-selection-finish');
     }
     function colorPointerDown(event){
-        event.currentTarget.className = 'libernote-color-button-active';
+        event.currentTarget.classList.add('libernote-color-button-active');
     }
     function colorPointerUp(event, color){
         event.preventDefault();
         onColorSelector(color);
-        event.currentTarget.className = 'libernote-color-button';
+        event.currentTarget.classList.remove('libernote-color-button-active');
+    }
+    function colorPointerCancel(event){
+        event.currentTarget.classList.remove('libernote-color-button-active');
     }
     var inputFlag = true;
     function compositionEndHandler(){
@@ -475,19 +469,19 @@ function Editor({rects}) {
                         }
                         {isSticked &&<>
                                 <Button handler={clickdeleteHandler} ariaLabel="删除笔记">
-                                    <img className="libernote-button-img" src={trashcan} alt=""/>
+                                    <Trash size={19} />
                                 </Button>
                                 <Button handler={clickEditHandler} ariaLabel="编辑笔记">
-                                    <img className="libernote-button-img" src={edit} alt=""/>
+                                    <PencilSimple size={19} />
                                 </Button>
                                 <div className='libernote-color-selector' aria-label="切换标记颜色">
-                                    {MARK_COLORS.map(color => <button type="button" aria-label={color.label} key={color.name} className='libernote-color-button' onPointerDown={colorPointerDown} onPointerUp={(event)=>colorPointerUp(event, color.name)} style={{backgroundColor:color.value}} />)}
+                                    {MARK_COLORS.map(color => <button type="button" aria-label={color.label} key={color.name} className='libernote-color-button' onPointerDown={colorPointerDown} onPointerUp={(event)=>colorPointerUp(event, color.name)} onPointerCancel={colorPointerCancel} style={{backgroundColor:color.value}} />)}
                                 </div>
                             </>
                         }
                         {
                             !isSticked && <Button handler={clickEventHandler} ariaLabel="创建笔记">
-                                <img className="libernote-button-img" src={note} alt=""/>
+                                <NotePencil size={19} />
                             </Button>
                         }
                     </>
@@ -513,13 +507,13 @@ function Editor({rects}) {
             </div>
             <div className='libernote-editor-bottom-middle'>
                 <Button handler={openMainpage} ariaLabel="打开笔记列表">
-                    <img  className="libernote-button-img"  src={list} alt=""/>
+                    <ListBullets size={19} />
                 </Button>
                 {/* <SwitchButton triggerKey={'r'} handler={()=>{}} switcher={(res)=>{setIsRead}}>
                     <img className="libernote-button-img"  src={shutdown} alt=""/>
                 </SwitchButton> */}
-                <SwitchButton triggerKey={'e'} handler={()=>{}} switcher={(res)=>{setIsopen(res);}}>
-                    <img className="libernote-button-img"  src={shutdown} alt=""/>
+                <SwitchButton triggerKey={'e'} ariaLabel="切换元素选择" handler={()=>{}} switcher={(res)=>{setIsopen(res);}}>
+                    <Power size={19} />
                 </SwitchButton>
             </div>
         </div>}

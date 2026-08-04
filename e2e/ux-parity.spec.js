@@ -56,6 +56,53 @@ function presentation(element) {
   });
 }
 
+async function seedNotebook(serviceWorker) {
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.set({
+    hostnamelist: ['docs.example.com', 'news.example.com'],
+    'docs.example.com': {pathnamelist: ['/guide', '/api']},
+    'news.example.com': {pathnamelist: ['/story']},
+    'docs.example.com/guide': {notelist: ['note-cache', 'note-selection']},
+    'docs.example.com/api': {notelist: ['note-api']},
+    'news.example.com/story': {notelist: ['note-launch']},
+    'note-cache': {
+      type: 'element', noteid: 'note-cache', hostname: 'docs.example.com', pathname: '/guide',
+      url: 'https://docs.example.com/guide', title: '缓存失效调试',
+      comment: '记录 cache invalidation 的触发条件与复现步骤。', tags: ['调试', '前端'],
+      favorite: false, style: 'blue', anchor: {text: 'Cache invalidation'},
+      domSnapshot: {
+        version: 1,
+        baseUrl: 'https://docs.example.com/guide',
+        width: 560,
+        height: 170,
+        html: '<article style="box-sizing:border-box;width:560px;height:170px;padding:22px;border:1px solid rgb(218,222,235);border-radius:14px;background:rgb(248,249,253);color:rgb(28,31,43);font-family:-apple-system,BlinkMacSystemFont,Arial,sans-serif"><small style="display:block;margin-bottom:18px;color:rgb(109,114,130);font-size:12px">docs.example.com / guide</small><h2 style="margin:0 0 10px;font-size:22px;line-height:1.2">Cache invalidation</h2><p style="margin:0;color:rgb(74,79,96);font-size:14px;line-height:1.5">Verify cache keys, invalidation events, and origin requests.</p></article>',
+      },
+      createdAt: '2026-08-04T10:00:00.000Z', updatedAt: '2026-08-04T12:30:00.000Z',
+    },
+    'note-selection': {
+      type: 'range', noteid: 'note-selection', hostname: 'docs.example.com', pathname: '/guide',
+      url: 'https://docs.example.com/guide', title: '移动端长按选文',
+      comment: '保持原生选区，只有明确创建笔记后才进入笔记流程。', text: 'Native long press selection',
+      tags: ['移动端', '交互'], favorite: true, style: 'default',
+      createdAt: '2026-08-03T09:00:00.000Z', updatedAt: '2026-08-04T11:20:00.000Z',
+    },
+    'note-api': {
+      type: 'element', noteid: 'note-api', hostname: 'docs.example.com', pathname: '/api',
+      url: 'https://docs.example.com/api', title: 'Storage API 约束',
+      comment: '所有笔记元数据必须通过统一存储入口更新。', tags: ['架构'],
+      favorite: false, style: 'green', anchor: {text: 'NotesStorage'},
+      createdAt: '2026-08-02T08:00:00.000Z', updatedAt: '2026-08-04T10:10:00.000Z',
+    },
+    'note-launch': {
+      type: 'range', noteid: 'note-launch', hostname: 'news.example.com', pathname: '/story',
+      url: 'https://news.example.com/story', title: '产品发布摘要',
+      comment: '整理发布说明中的关键变化和后续验证清单。', text: 'Launch notes', tags: ['阅读'],
+      favorite: false, style: 'yellow',
+      createdAt: '2026-08-01T07:00:00.000Z', updatedAt: '2026-08-04T09:00:00.000Z',
+    },
+  }, resolve)));
+}
+
 test.beforeAll(async () => {
   server = createServer((request, response) => {
     const requestUrl = new URL(request.url, 'http://fixture.local');
@@ -108,6 +155,9 @@ test('preserves the original two-layer element-selection UX', async () => {
   await expect(selectionRect).toHaveAttribute('opacity', '1');
   await expect(selectionRect).toHaveClass(/slideIn/);
   await expect(interactLayer.locator('.libernote-editor-buttons')).toBeAttached();
+  if (process.env.LIBERNOTE_CONTENT_DESKTOP_CAPTURE) {
+    await page.screenshot({path: process.env.LIBERNOTE_CONTENT_DESKTOP_CAPTURE, animations: 'disabled'});
+  }
 });
 
 test('restores valid notes and repairs a dangling page index', async () => {
@@ -142,6 +192,84 @@ test('restores valid notes and repairs a dangling page index', async () => {
     return items['127.0.0.1/']?.notelist;
   }).toEqual(['valid-note']);
   expect(pageErrors).toEqual([]);
+});
+
+test('supports notebook search, filters, editing, favorites, and mobile detail navigation', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await seedNotebook(serviceWorker);
+
+  const notebook = await context.newPage();
+  const pageErrors = [];
+  notebook.on('pageerror', error => pageErrors.push(error.message));
+  await notebook.setViewportSize({width: 1440, height: 1024});
+  await notebook.goto(`chrome-extension://${extensionId}/main.html`);
+
+  await expect(notebook.locator('.page-group')).toHaveCount(3);
+  await expect(notebook.locator('.note-row')).toHaveCount(4);
+  await expect(notebook.getByRole('heading', {name: '缓存失效调试'})).toBeVisible();
+  if (process.env.LIBERNOTE_NOTEBOOK_DESKTOP_CAPTURE) {
+    await notebook.screenshot({path: process.env.LIBERNOTE_NOTEBOOK_DESKTOP_CAPTURE, animations: 'disabled'});
+  }
+
+  const search = notebook.getByRole('textbox', {name: '搜索全部笔记'});
+  await search.fill('cache invalidation');
+  await expect(notebook.locator('.note-row')).toHaveCount(1);
+  await expect(notebook.locator('.note-row')).toContainText('缓存失效调试');
+  await notebook.getByRole('button', {name: '清空搜索'}).click();
+
+  await notebook.getByRole('combobox', {name: '筛选网站'}).selectOption('docs.example.com');
+  await expect(notebook.locator('.note-row')).toHaveCount(3);
+  await notebook.getByRole('combobox', {name: '筛选类型'}).selectOption('range');
+  await expect(notebook.locator('.note-row')).toHaveCount(1);
+  await expect(notebook.locator('.note-row')).toContainText('移动端长按选文');
+  await notebook.getByRole('button', {name: '清除筛选'}).click();
+
+  await notebook.getByRole('button', {name: /缓存失效调试/}).click();
+  await notebook.getByRole('button', {name: '编辑'}).click();
+  await notebook.getByRole('textbox', {name: '笔记标题'}).fill('缓存一致性排查');
+  await notebook.getByRole('textbox', {name: '笔记内容'}).fill('确认缓存键、失效事件与回源请求。');
+  const tagInput = notebook.getByRole('textbox', {name: '添加标签'});
+  await tagInput.fill('性能');
+  await tagInput.press('Enter');
+  await notebook.getByRole('button', {name: '新绿'}).click();
+  await notebook.getByRole('button', {name: '完成'}).click();
+  await expect.poll(async () => {
+    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get('note-cache', resolve)));
+    const note = items['note-cache'];
+    return {title: note?.title, comment: note?.comment, tags: note?.tags, style: note?.style};
+  }).toEqual({
+    title: '缓存一致性排查',
+    comment: '确认缓存键、失效事件与回源请求。',
+    tags: ['调试', '前端', '性能'],
+    style: 'green',
+  });
+
+  await notebook.getByRole('button', {name: '收藏', exact: true}).click();
+  await expect.poll(async () => {
+    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get('note-cache', resolve)));
+    return items['note-cache']?.favorite;
+  }).toBe(true);
+  await notebook.locator('.library-sidebar').getByRole('button', {name: /收藏/}).click();
+  await expect(notebook.locator('.note-row')).toHaveCount(2);
+
+  const mobileNotebook = await context.newPage();
+  const mobileErrors = [];
+  mobileNotebook.on('pageerror', error => mobileErrors.push(error.message));
+  await mobileNotebook.setViewportSize({width: 390, height: 844});
+  await mobileNotebook.goto(`chrome-extension://${extensionId}/main.html`);
+  await expect(mobileNotebook.locator('.detail-pane')).toBeHidden();
+  await mobileNotebook.getByRole('button', {name: /缓存一致性排查/}).click();
+  await expect(mobileNotebook.getByRole('region', {name: '笔记详情'})).toBeVisible();
+  if (process.env.LIBERNOTE_NOTEBOOK_MOBILE_CAPTURE) {
+    await mobileNotebook.screenshot({path: process.env.LIBERNOTE_NOTEBOOK_MOBILE_CAPTURE, animations: 'disabled'});
+  }
+  await mobileNotebook.getByRole('button', {name: '返回笔记列表'}).click();
+  await expect(mobileNotebook.locator('.detail-pane')).toBeHidden();
+  await mobileNotebook.locator('.mobile-bottom-nav').getByRole('button', {name: '收藏'}).click();
+  await expect(mobileNotebook.locator('.note-row')).toHaveCount(2);
+
+  expect(pageErrors).toEqual([]);
+  expect(mobileErrors).toEqual([]);
 });
 
 test('creates and focuses a colored element note by dragging the touch palette', async () => {
@@ -281,7 +409,7 @@ test('creates and focuses a colored element note by dragging the touch palette',
   await preview.getByRole('button', {name: '编辑'}).click();
   await expect(mobileEditor).toBeVisible();
   await expect(mobileEditor.getByRole('textbox', {name: '笔记内容'})).toBeFocused();
-  await mobileEditor.locator('.libernote-color-button[aria-label="绿色"]').click();
+  await mobileEditor.getByRole('button', {name: '新绿'}).click();
   await expect.poll(async () => {
     const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
     return Object.values(items).find(value => value?.type === 'element' && value?.anchor?.attributes?.['data-testid'] === 'dynamic-card')?.style;
@@ -404,6 +532,8 @@ test('keeps native long-press text selection independent from element preselecti
 });
 
 test('restores a dynamic SPA element and uses DOM as the notebook primary representation', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
   const page = await context.newPage();
   await page.goto(baseUrl);
   const interactLayer = page.locator('#libernote-interact-layer');
@@ -422,7 +552,6 @@ test('restores a dynamic SPA element and uses DOM as the notebook primary repres
   await createButton.click();
   await expect(interactLayer.locator('.libernote-color-selector')).toBeAttached();
 
-  const serviceWorker = context.serviceWorkers()[0];
   let elementNote;
   await expect.poll(async () => {
     const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
@@ -484,6 +613,7 @@ test('restores a dynamic SPA element and uses DOM as the notebook primary repres
     }, resolve));
   }, elementNote);
   await notebook.reload();
+  await notebook.locator('.note-row').last().click();
   await expect(notebook.locator('.element-note-pic[data-screenshot-fallback="true"]')).toHaveCount(1);
 });
 

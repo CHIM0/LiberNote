@@ -94,7 +94,7 @@ function TextRects({rects, rect}) {
         <g className='TextGroup'>
             {/* {minrect?<rect clipPath={'url(#shape)'} fill='rgba(0,0,0,0.15)' x={minrect.x} y={minrect.y} width={minrect.width} height={minrect.height}></rect>:null} */}
             {Array.prototype.map.call(minrects,(
-                element => <rect key={element.x+element.y+element.width+element.height} x={element.x} y={element.y} width={element.width} height={element.height} fill="rgba(0,0,0,0.15)" rx="5"></rect>
+                element => <rect key={element.x+element.y+element.width+element.height} x={element.x} y={element.y} width={element.width} height={element.height} fill="rgba(98,116,245,0.13)" stroke="rgba(98,116,245,0.34)" strokeWidth="1" rx="6"></rect>
             ))}
         </g>
     )

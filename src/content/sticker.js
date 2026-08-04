@@ -1,7 +1,7 @@
 import getCssSelector from "./cssGetter";
 import { nanoid } from "nanoid";
 import { NotesStorage } from '../utils';
-import { getStyle } from './sticker/colors';
+import { getStyle, getSolidStyle } from './sticker/colors';
 import { mergeAll } from './sticker/geometry';
 import { findOffset, createRangeByTextObj } from './sticker/range';
 import { saveElementAsPicWhenIdle } from './sticker/screenshot';
@@ -443,8 +443,13 @@ class Sticker {
     }
     createSvgUrl(shift, element, stylename="default", hasComment=false){
         let shape = element.getBoundingClientRect();
-        let svgUrl = `<rect width='${shape.width}' height='${shape.height}' x='${0-shift.X}' y='${0-shift.Y}' fill='${getStyle(stylename)}' rx='8'/>${hasComment?`<rect x='${1-shift.X}' y='${1-shift.Y}' width='7' height='7' fill='white' stroke='black' stroke-width='2' rx='5'/>`:""}`;
+        const marker = this.createNoteMarker(4-shift.X, 4-shift.Y, stylename, hasComment);
+        let svgUrl = `<rect width='${shape.width}' height='${shape.height}' x='${0-shift.X}' y='${0-shift.Y}' fill='${getStyle(stylename)}' stroke='${getSolidStyle(stylename)}' stroke-opacity='0.28' stroke-width='1' rx='10'/>${marker}`;
         return svgUrl;
+    }
+    createNoteMarker(x, y, stylename="default", hasComment=false){
+        const color = getSolidStyle(stylename);
+        return `<g transform='translate(${x} ${y})'><rect width='18' height='18' rx='7' fill='white' fill-opacity='0.90' stroke='${color}' stroke-width='1.5'/><circle cx='9' cy='9' r='4.2' fill='${color}' fill-opacity='${hasComment?1:.58}'/><circle cx='7.5' cy='7.5' r='1.25' fill='white' fill-opacity='0.72'/></g>`;
     }
     // 创建文本框svg
     createSvgsUrl(shift, range, mounted, stylename="default", hasComment=false){
@@ -457,7 +462,13 @@ class Sticker {
         let rectsSvg = Array.prototype.reduce.call(minrects,(
             (pre,element) => pre + `<rect x='${element.x-shape.x-shift.X}' y='${element.y-shape.y-shift.Y}' width='${element.width}' height='${element.height}' fill='${getStyle(stylename)}' rx='5'></rect>`
         ),'')
-        return `<g>${rectsSvg + (hasComment?`<rect x='${minrects[0].x-shape.x+1-shift.X}' y='${minrects[0].y-shape.y+1-shift.Y}' width='7' height='7' fill='white' stroke='black' stroke-width='2' rx='5'/>`:"")}</g>`;
+        const marker = this.createNoteMarker(
+            minrects[0].x-shape.x+3-shift.X,
+            minrects[0].y-shape.y+3-shift.Y,
+            stylename,
+            hasComment,
+        );
+        return `<g>${rectsSvg}${marker}</g>`;
     }
     stickElement(element, stylename="default"){
         // 创建新的nanoid

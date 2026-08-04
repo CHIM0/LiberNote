@@ -3,7 +3,7 @@ import "./button-style.scss";
 // triggerKey 触发按键
 // handler 触发执行事件
 // switcher 按键状态切换 参数 true false, true表示active状态 false表示非active
-function SwitchButton({triggerKey, handler, switcher,children}) {
+function SwitchButton({triggerKey, handler, switcher,children,ariaLabel}) {
     // normal: 未触发状态
     // active: 触发状态，通过长按触发按键，鼠标点按图标可以触发
     // normal-hover: 未触发时 鼠标悬浮状态
@@ -101,6 +101,9 @@ function SwitchButton({triggerKey, handler, switcher,children}) {
     })
     return (
     <div className={`libernote-button libernote-button-${state}`}
+        role="button"
+        aria-label={ariaLabel}
+        aria-pressed={state === 'active' || state === 'active-hover'}
         onMouseDown={eventHandler}
         onMouseUp={eventHandler}
         onMouseEnter={eventHandler}

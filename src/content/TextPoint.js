@@ -25,8 +25,8 @@ function TextPoint({rangePoint}){
     // addRangePoints(point,rangePoint);
     return (
         <g className="slideIn" filter='url(#shadow1)'>
-            <rect className="text-selector-point" fill="#1890FF" x={x} y={y} width={width} height={height} rx={rx}></rect>
-            <rect className="text-selector-point-stroke" stroke="black" x={x+strokeWidth/2} y={y+strokeWidth/2} width={width-strokeWidth} height={height-strokeWidth} rx={rx-strokeWidth/2} strokeWidth={strokeWidth}></rect>
+            <rect className="text-selector-point" fill="#6f7dff" x={x} y={y} width={width} height={height} rx={rx}></rect>
+            <rect className="text-selector-point-stroke" fill="none" stroke="rgba(255,255,255,.92)" x={x+strokeWidth/2} y={y+strokeWidth/2} width={width-strokeWidth} height={height-strokeWidth} rx={rx-strokeWidth/2} strokeWidth={strokeWidth}></rect>
         </g>
     );
   }

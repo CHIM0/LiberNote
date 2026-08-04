@@ -39,7 +39,7 @@ const NotesStorage = {
         pathname = pathname ? pathname : window.location.pathname;
         return get(hostname+pathname).then(res=>res?.notelist ?? []);
     },
-    changeNote(nanoID,{style,comment,pic,anchor,domSnapshot}){
+    changeNote(nanoID,{style,comment,pic,anchor,domSnapshot,title,tags,favorite}){
         return get(nanoID).then(res=>{
             if(!res) return undefined;
             res.style = style?style:res.style;
@@ -47,6 +47,12 @@ const NotesStorage = {
             res.pic = pic || pic === '' ?pic:res.pic;
             if(anchor !== undefined) res.anchor = anchor;
             if(domSnapshot !== undefined) res.domSnapshot = domSnapshot;
+            if(title !== undefined) res.title = title;
+            if(tags !== undefined) res.tags = Array.isArray(tags) ? tags : [];
+            if(favorite !== undefined) res.favorite = Boolean(favorite);
+            if(style !== undefined || comment !== undefined || title !== undefined || tags !== undefined || favorite !== undefined){
+                res.updatedAt = new Date().toISOString();
+            }
             return set(nanoID,res);
         });
     },
@@ -62,6 +68,11 @@ const NotesStorage = {
             pathname: page.pathname,
             hostname: page.hostname,
             url: page.href,
+            title: '',
+            tags: [],
+            favorite: false,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
         }
         if(metadata.anchor) note.anchor = metadata.anchor;
         if(metadata.domSnapshot) note.domSnapshot = metadata.domSnapshot;
@@ -112,6 +123,11 @@ const NotesStorage = {
             hostname: window.location.hostname,
             url: window.location.href,
             text: range.toString(),
+            title: '',
+            tags: [],
+            favorite: false,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
         }
         let addhostnameList = get('hostnamelist').then(res=>{
             res = res?res:[];
@@ -142,6 +158,7 @@ const NotesStorage = {
     },
     async deleteNote(nanoID){
         let note = await get(nanoID);
+        if(!note) return undefined;
         let hostname = note.hostname;
         let pathname = note.pathname;
         let temp = await get(hostname+pathname);
@@ -168,6 +185,17 @@ const NotesStorage = {
             });
         }
         return remove(nanoID);
+    },
+    async getAllNotes(){
+        const hostnames = await this.getSiteList();
+        const notes = [];
+        for(const hostname of hostnames){
+            const pathnames = await this.getPageList(hostname);
+            for(const pathname of pathnames){
+                notes.push(...await readIndexedNotes(hostname+pathname));
+            }
+        }
+        return notes;
     },
     async getCurPageNotes(){
         let hostname = window.location.hostname;

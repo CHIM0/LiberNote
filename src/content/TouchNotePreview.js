@@ -1,6 +1,5 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import noteIcon from '../static/img/note.png';
-import editIcon from '../static/img/edit.png';
+import {NotePencil, PencilSimple, X} from '@phosphor-icons/react';
 import {MARK_COLORS} from './touch';
 
 function noteText(comment) {
@@ -84,7 +83,7 @@ function TouchNotePreview({notes, activeNote, onOpen, onClose, onEdit}) {
                 }}
             >
                 <span className="libernote-touch-note-pin-visual">
-                    <img src={noteIcon} alt="" />
+                    <NotePencil size={16} weight="fill" aria-hidden="true" />
                 </span>
             </button>;
         })}
@@ -102,11 +101,11 @@ function TouchNotePreview({notes, activeNote, onOpen, onClose, onEdit}) {
                     style={{backgroundColor: MARK_COLORS.find(entry => entry.name === activeNote.stylename)?.value ?? MARK_COLORS[0].value}}
                     aria-hidden="true"
                 />
-                <button type="button" className="libernote-touch-note-preview-close" aria-label="关闭" onClick={onClose}>×</button>
+                <button type="button" className="libernote-touch-note-preview-close" aria-label="关闭" onClick={onClose}><X size={19} /></button>
             </header>
             <div className="libernote-touch-note-preview-content">{noteText(activeNote.comment)}</div>
             <button type="button" className="libernote-touch-note-preview-edit" onClick={() => onEdit(activeNote)}>
-                <img src={editIcon} alt="" />
+                <PencilSimple size={17} aria-hidden="true" />
                 <span>编辑</span>
             </button>
         </section>}

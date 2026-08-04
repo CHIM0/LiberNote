@@ -1,39 +1,321 @@
-import React, {useEffect, useState} from "react";
-import "./main.scss";
-import logo from "../static/img/logo.png";
-import SiderbarButton from "./SiderbarButton";
-import SiteContent from './SiteContent';
-import {NotesStorage} from "../utils";
+import React, {useEffect, useMemo, useState} from 'react';
+import {
+  ArrowLeft,
+  ArrowSquareOut,
+  Check,
+  DownloadSimple,
+  FileText,
+  GlobeSimple,
+  ListBullets,
+  MagnifyingGlass,
+  NoteBlank,
+  Palette,
+  PencilSimple,
+  Star,
+  Tag,
+  Trash,
+  UploadSimple,
+  X,
+} from '@phosphor-icons/react';
+import './main.scss';
+import appIcon from '../static/images/icon-128.png';
+import DomSnapshotFrame from './DomSnapshotFrame';
+import {isValidDomSnapshot} from '../domain/domSnapshot';
+import {NotesStorage} from '../utils';
+
+const COLORS = {
+  default: {label: '珊瑚', value: '#ff7c70', soft: 'rgba(255, 124, 112, .14)'},
+  blue: {label: '长春花蓝', value: '#6f7dff', soft: 'rgba(111, 125, 255, .14)'},
+  yellow: {label: '暖黄', value: '#f4d83d', soft: 'rgba(244, 216, 61, .16)'},
+  green: {label: '新绿', value: '#65d866', soft: 'rgba(101, 216, 102, .14)'},
+};
+
+function plainText(value = '') {
+  const container = document.createElement('div');
+  container.innerHTML = value;
+  return container.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+}
+
+function noteTitle(note) {
+  const explicit = note.title?.trim();
+  if (explicit) return explicit;
+  const comment = plainText(note.comment);
+  if (comment) return comment.slice(0, 52);
+  if (note.text?.trim()) return note.text.trim().slice(0, 52);
+  const lastPath = note.pathname?.split('/').filter(Boolean).at(-1);
+  return lastPath ? decodeURIComponent(lastPath).replaceAll('-', ' ') : '未命名笔记';
+}
+
+function noteExcerpt(note) {
+  const comment = plainText(note.comment);
+  if (comment && comment !== noteTitle(note)) return comment;
+  if (note.text?.trim()) return note.text.trim();
+  if (note.anchor?.text?.trim()) return note.anchor.text.trim();
+  return note.type === 'element' ? '保存的网页元素' : '保存的文本片段';
+}
+
+function pageTitle(pathname = '/') {
+  if (pathname === '/') return '首页';
+  const segment = pathname.split('/').filter(Boolean).at(-1) ?? pathname;
+  try {
+    return decodeURIComponent(segment).replaceAll('-', ' ');
+  } catch (_error) {
+    return segment.replaceAll('-', ' ');
+  }
+}
+
+function formatTime(note) {
+  const value = note.updatedAt ?? note.createdAt;
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const today = new Date();
+  if (date.toDateString() === today.toDateString()) {
+    return date.toLocaleTimeString('zh-CN', {hour: '2-digit', minute: '2-digit'});
+  }
+  return date.toLocaleDateString('zh-CN', {month: 'numeric', day: 'numeric'});
+}
+
+function initialRoute() {
+  const match = window.location.hash.match(/^#\/notes\/([^/]+)\/(.*)$/);
+  if (!match) return {};
+  return {
+    hostname: decodeURIComponent(match[1]),
+    pathname: `/${match[2].replaceAll('-LN-', '/')}`.replace('//', '/'),
+  };
+}
+
+function openOriginal(note) {
+  const url = note.url ?? `https://${note.hostname}${note.pathname}`;
+  if (globalThis.chrome?.tabs?.create) chrome.tabs.create({url});
+  else window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+function NoteDetail({note, onChange, onDelete, onCloseMobile}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState({title: '', comment: '', tags: [], style: 'default'});
+
+  useEffect(() => {
+    if (!note) return;
+    setDraft({
+      title: note.title ?? '',
+      comment: plainText(note.comment),
+      tags: Array.isArray(note.tags) ? note.tags : [],
+      style: note.style ?? 'default',
+    });
+    setEditing(false);
+  }, [note?.noteid]);
+
+  if (!note) {
+    return <section className="note-detail note-detail-empty">
+      <NoteBlank size={36} weight="duotone" />
+      <h2>选择一条笔记</h2>
+      <p>查看来源片段、编辑内容与标签。</p>
+    </section>;
+  }
+
+  const color = COLORS[note.style] ?? COLORS.default;
+  const hasDomSnapshot = note.type === 'element' && isValidDomSnapshot(note.domSnapshot);
+  const save = async () => {
+    const nextTags = draft.tags.map(tagValue => tagValue.trim()).filter(Boolean).slice(0, 8);
+    await onChange(note.noteid, {
+      title: draft.title.trim(),
+      comment: draft.comment,
+      tags: [...new Set(nextTags)],
+      style: draft.style,
+    });
+    setEditing(false);
+  };
+
+  return <section className="note-detail" aria-label="笔记详情">
+    <header className="detail-breadcrumb">
+      <button type="button" className="icon-button mobile-back" aria-label="返回笔记列表" onClick={onCloseMobile}>
+        <ArrowLeft size={19} />
+      </button>
+      <span>{note.hostname}</span><span className="breadcrumb-separator">›</span><span>{pageTitle(note.pathname)}</span>
+      <button type="button" className="icon-button detail-open-icon" aria-label="打开原页面" onClick={() => openOriginal(note)}>
+        <ArrowSquareOut size={19} />
+      </button>
+    </header>
+
+    <div className="detail-scroll">
+      <div className="detail-heading-row">
+        <div>
+          <div className="note-kind"><span className="color-dot" style={{background: color.value}} />{note.type === 'element' ? '元素笔记' : '文本笔记'}</div>
+          {editing
+            ? <input className="title-editor" aria-label="笔记标题" value={draft.title} placeholder={noteTitle(note)} onChange={event => setDraft(current => ({...current, title: event.target.value}))} />
+            : <h1>{noteTitle(note)}</h1>}
+        </div>
+        <div className="detail-actions">
+          <button type="button" className="glass-button accent-button" onClick={() => editing ? save() : setEditing(true)}>
+            {editing ? <Check size={17} weight="bold" /> : <PencilSimple size={17} />}<span>{editing ? '完成' : '编辑'}</span>
+          </button>
+          <button type="button" className="glass-button" onClick={() => openOriginal(note)}><ArrowSquareOut size={17} /><span>打开原页面</span></button>
+          <button
+            type="button"
+            className={`icon-button${note.favorite ? ' icon-button-active' : ''}`}
+            aria-label={note.favorite ? '取消收藏' : '收藏'}
+            onClick={() => onChange(note.noteid, {favorite: !note.favorite})}
+          >
+            <Star size={19} weight={note.favorite ? 'fill' : 'regular'} />
+          </button>
+        </div>
+      </div>
+
+      {editing ? <textarea
+        className="comment-editor"
+        aria-label="笔记内容"
+        value={draft.comment}
+        placeholder="写下你的理解、线索或下一步……"
+        onChange={event => setDraft(current => ({...current, comment: event.target.value}))}
+      /> : <p className="note-comment">{plainText(note.comment) || '这条笔记还没有补充内容。'}</p>}
+
+      <div className="tag-row" aria-label="笔记标签">
+        {(editing ? draft.tags : note.tags ?? []).map((tagValue, index) => <span className="tag-chip" key={`${tagValue}-${index}`}>
+          {tagValue}
+          {editing && <button type="button" aria-label={`移除标签 ${tagValue}`} onClick={() => setDraft(current => ({...current, tags: current.tags.filter((_, tagIndex) => tagIndex !== index)}))}><X size={12} /></button>}
+        </span>)}
+        {editing && <input
+          className="tag-input"
+          aria-label="添加标签"
+          placeholder="添加标签"
+          onKeyDown={event => {
+            if (event.key !== 'Enter' || !event.currentTarget.value.trim()) return;
+            event.preventDefault();
+            const value = event.currentTarget.value.trim();
+            setDraft(current => ({...current, tags: [...new Set([...current.tags, value])]}));
+            event.currentTarget.value = '';
+          }}
+        />}
+      </div>
+
+      {editing && <div className="detail-color-picker" aria-label="标记颜色">
+        <span>颜色</span>
+        {Object.entries(COLORS).map(([name, colorItem]) => <button
+          type="button"
+          aria-label={colorItem.label}
+          aria-pressed={draft.style === name}
+          key={name}
+          style={{'--swatch': colorItem.value}}
+          onClick={() => setDraft(current => ({...current, style: name}))}
+        />)}
+      </div>}
+
+      <hr />
+      <section className="source-section">
+        <h2>来源片段</h2>
+        <blockquote style={{'--note-soft': color.soft, '--note-color': color.value}}>{noteExcerpt(note)}</blockquote>
+      </section>
+
+      {(hasDomSnapshot || note.pic) && <section className="source-section page-preview-section">
+        <div className="section-heading"><h2>页面预览</h2><button type="button" onClick={() => openOriginal(note)}>在页面中查看 <ArrowSquareOut size={15} /></button></div>
+        <div className="page-preview">
+          {hasDomSnapshot ? <DomSnapshotFrame snapshot={note.domSnapshot} /> : <img className="element-note-pic" data-screenshot-fallback="true" src={note.pic} alt="保存的网页元素" />}
+          <div className="page-preview-copy"><strong>{pageTitle(note.pathname)}</strong><span>{note.hostname}{note.pathname}</span></div>
+        </div>
+      </section>}
+
+      <footer className="detail-meta">
+        <span>创建于 {note.createdAt ? new Date(note.createdAt).toLocaleString('zh-CN') : '旧版笔记'}</span>
+        <span>更新于 {note.updatedAt ? new Date(note.updatedAt).toLocaleString('zh-CN') : '—'}</span>
+        <button type="button" className="danger-button" onClick={() => onDelete(note)}><Trash size={16} />删除笔记</button>
+      </footer>
+    </div>
+  </section>;
+}
 
 function Main() {
-  const [siteList, setSiteList] = useState([]);
-  const [selectedSite, setSelectedSite] = useState(null);
+  const route = useMemo(initialRoute, []);
+  const [notes, setNotes] = useState([]);
+  const [selectedNoteId, setSelectedNoteId] = useState(null);
+  const [query, setQuery] = useState('');
+  const [scope, setScope] = useState('all');
+  const [site, setSite] = useState(route.hostname ?? 'all');
+  const [type, setType] = useState('all');
+  const [tag, setTag] = useState('all');
+  const [style, setStyle] = useState('all');
   const [status, setStatus] = useState('');
+  const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
 
   useEffect(() => {
-    NotesStorage.getSiteList().then(res => {
-      setSiteList(res);
-      setSelectedSite(current => current && res.includes(current) ? current : res[0] ?? null);
+    NotesStorage.getAllNotes().then(result => {
+      setNotes(result);
+      const routed = result.find(note => note.hostname === route.hostname && note.pathname === route.pathname);
+      setSelectedNoteId(current => current && result.some(note => note.noteid === current) ? current : routed?.noteid ?? result[0]?.noteid ?? null);
     });
   }, [dataVersion]);
+
+  const sites = useMemo(() => [...new Set(notes.map(note => note.hostname))], [notes]);
+  const tags = useMemo(() => [...new Set(notes.flatMap(note => Array.isArray(note.tags) ? note.tags : []))].sort(), [notes]);
+  const siteCounts = useMemo(() => Object.fromEntries(sites.map(hostname => [hostname, notes.filter(note => note.hostname === hostname).length])), [sites, notes]);
+
+  const filtered = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase();
+    return notes.filter(note => {
+      if (scope === 'favorites' && !note.favorite) return false;
+      if (site !== 'all' && note.hostname !== site) return false;
+      if (type !== 'all' && note.type !== type) return false;
+      if (style !== 'all' && (note.style ?? 'default') !== style) return false;
+      if (tag !== 'all' && !(note.tags ?? []).includes(tag)) return false;
+      if (!normalizedQuery) return true;
+      return [noteTitle(note), noteExcerpt(note), note.hostname, note.pathname, ...(note.tags ?? [])]
+        .join(' ').toLocaleLowerCase().includes(normalizedQuery);
+    }).sort((left, right) => {
+      const leftTime = new Date(left.updatedAt ?? left.createdAt ?? 0).getTime();
+      const rightTime = new Date(right.updatedAt ?? right.createdAt ?? 0).getTime();
+      return rightTime - leftTime;
+    });
+  }, [notes, query, scope, site, type, style, tag]);
+
+  useEffect(() => {
+    if (selectedNoteId && filtered.some(note => note.noteid === selectedNoteId)) return;
+    setSelectedNoteId(filtered[0]?.noteid ?? null);
+  }, [filtered, selectedNoteId]);
+
+  const grouped = useMemo(() => {
+    const result = new Map();
+    filtered.forEach(note => {
+      const key = `${note.hostname}${note.pathname}`;
+      if (!result.has(key)) result.set(key, {hostname: note.hostname, pathname: note.pathname, notes: []});
+      result.get(key).notes.push(note);
+    });
+    return [...result.values()];
+  }, [filtered]);
+
+  const selectedNote = notes.find(note => note.noteid === selectedNoteId) ?? null;
+  const updateNote = async (noteid, patch) => {
+    await NotesStorage.changeNote(noteid, patch);
+    const updated = await NotesStorage.getNote(noteid);
+    if (updated) setNotes(current => current.map(note => note.noteid === noteid ? updated : note));
+  };
+  const deleteNote = async note => {
+    if (!window.confirm(`删除“${noteTitle(note)}”？此操作无法撤销。`)) return;
+    await NotesStorage.deleteNote(note.noteid);
+    setNotes(current => current.filter(item => item.noteid !== note.noteid));
+    setMobileDetailOpen(false);
+  };
+  const clearFilters = () => {
+    setQuery(''); setSite('all'); setType('all'); setTag('all'); setStyle('all'); setScope('all');
+  };
 
   const downloadHandle = async () => {
     const items = await NotesStorage.exportData();
     const blob = new Blob([JSON.stringify(items, null, 2)], {type: 'application/json'});
     const url = URL.createObjectURL(blob);
-    const date = new Date().toISOString().replaceAll(':', '-');
-    chrome.downloads.download({url, filename: `LiberNote_${date}.json`}, () => URL.revokeObjectURL(url));
+    const filename = `LiberNote_${new Date().toISOString().replaceAll(':', '-')}.json`;
+    if (globalThis.chrome?.downloads?.download) chrome.downloads.download({url, filename}, () => URL.revokeObjectURL(url));
+    else {
+      const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click(); URL.revokeObjectURL(url);
+    }
   };
-
-  const fileHandler = async (event) => {
+  const fileHandler = async event => {
     const selectedFile = event.target.files?.[0];
     if (!selectedFile) return;
     try {
-      const data = JSON.parse(await selectedFile.text());
-      await NotesStorage.importData(data);
+      await NotesStorage.importData(JSON.parse(await selectedFile.text()));
       setDataVersion(version => version + 1);
-      setStatus('导入完成');
+      setStatus('备份已导入');
     } catch (error) {
       setStatus(`导入失败：${error.message}`);
     } finally {
@@ -41,35 +323,73 @@ function Main() {
     }
   };
 
-    return (
-        <div className="main-content">
-          <div className="sider">
-            <div className="logo">
-              <img src={logo}></img>
-            </div>
-            <div className="site-content-sider">
-              {
-                siteList.map((item,index)=>{
-                  return <SiderbarButton key={item} active={selectedSite === item} onClick={() => setSelectedSite(item)}>
-                    <div className="icon" style={{backgroundImage: `url('https://${item}/favicon.ico')`,backgroundColor:"black"}}></div>
-                    <span className="siderbar-button-text"> {item} </span> 
-                  </SiderbarButton>
-                })
-              }
-              <div className="backup-actions">
-                <button type="button" onClick={downloadHandle}>导出备份</button>
-                <label>
-                  导入备份
-                  <input type="file" accept="application/json" onChange={fileHandler}/>
-                </label>
-                {status && <p role="status">{status}</p>}
-              </div>
-            </div>
-          </div>
-          {selectedSite ? <SiteContent key={`${selectedSite}-${dataVersion}`} site={selectedSite}/> : (
-            <div className="empty-state">还没有笔记。打开网页并使用 LiberNote 创建第一条笔记。</div>
-          )}
+  return <div className="library-shell">
+    <aside className="library-sidebar">
+      <div className="brand"><img src={appIcon} alt="" /><strong>LiberNote</strong></div>
+      <nav aria-label="笔记范围">
+        <button type="button" aria-current={scope === 'all'} onClick={() => setScope('all')}><NoteBlank size={19} weight={scope === 'all' ? 'fill' : 'regular'} /><span>所有笔记</span><small>{notes.length}</small></button>
+        <button type="button" aria-current={scope === 'favorites'} onClick={() => setScope('favorites')}><Star size={19} weight={scope === 'favorites' ? 'fill' : 'regular'} /><span>收藏</span><small>{notes.filter(note => note.favorite).length}</small></button>
+      </nav>
+      <div className="sidebar-label"><span>网站</span></div>
+      <nav className="site-nav" aria-label="网站">
+        {sites.map(hostname => <button type="button" aria-current={site === hostname} key={hostname} onClick={() => setSite(hostname)}>
+          <span className="favicon" style={{backgroundImage: `url(https://${hostname}/favicon.ico)`}}><GlobeSimple size={15} /></span>
+          <span>{hostname}</span><small>{siteCounts[hostname]}</small>
+        </button>)}
+      </nav>
+      <div className="sidebar-footer">
+        <button type="button" className="sidebar-utility" onClick={downloadHandle}><DownloadSimple size={18} />导出备份</button>
+        <label className="sidebar-utility"><UploadSimple size={18} />导入备份<input type="file" accept="application/json" onChange={fileHandler} /></label>
+        {status && <p role="status">{status}</p>}
+      </div>
+    </aside>
+
+    <main className="library-main">
+      <header className="command-bar">
+        <label className="search-field"><MagnifyingGlass size={20} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索全部笔记" aria-label="搜索全部笔记" />{query && <button type="button" aria-label="清空搜索" onClick={() => setQuery('')}><X size={15} /></button>}</label>
+      </header>
+      <div className="filter-bar" aria-label="筛选笔记">
+        <label><GlobeSimple size={17} /><select aria-label="筛选网站" value={site} onChange={event => setSite(event.target.value)}><option value="all">网站</option>{sites.map(hostname => <option key={hostname} value={hostname}>{hostname}</option>)}</select></label>
+        <label><FileText size={17} /><select aria-label="筛选类型" value={type} onChange={event => setType(event.target.value)}><option value="all">类型</option><option value="element">元素笔记</option><option value="range">文本笔记</option></select></label>
+        <label><Tag size={17} /><select aria-label="筛选标签" value={tag} onChange={event => setTag(event.target.value)}><option value="all">标签</option>{tags.map(tagValue => <option value={tagValue} key={tagValue}>{tagValue}</option>)}</select></label>
+        <label><Palette size={17} /><select aria-label="筛选颜色" value={style} onChange={event => setStyle(event.target.value)}><option value="all">颜色</option>{Object.entries(COLORS).map(([name, color]) => <option value={name} key={name}>{color.label}</option>)}</select></label>
+        <button type="button" className="clear-filter" onClick={clearFilters}>清除筛选</button>
+        <span className="result-count">{filtered.length} 条</span>
+      </div>
+
+      <div className="workspace">
+        <section className="note-list-pane" aria-label="笔记列表">
+          <div className="list-heading"><h1>{scope === 'favorites' ? '收藏' : '所有笔记'}</h1><span>{grouped.length} 个页面</span></div>
+          {grouped.length ? grouped.map(group => <section className="page-group" key={`${group.hostname}${group.pathname}`}>
+            <header><div><strong>{pageTitle(group.pathname)}</strong><span>{group.hostname}{group.pathname}</span></div><small>{group.notes.length}</small></header>
+            {group.notes.map(note => {
+              const color = COLORS[note.style] ?? COLORS.default;
+              return <button
+                type="button"
+                className="note-row"
+                aria-current={selectedNoteId === note.noteid}
+                key={note.noteid}
+                onClick={() => {setSelectedNoteId(note.noteid); setMobileDetailOpen(true);}}
+              >
+                <span className="color-dot" style={{background: color.value}} />
+                <span className="note-row-copy"><strong>{noteTitle(note)}</strong><small>{noteExcerpt(note)}</small></span>
+                <span className="note-row-meta"><small>{note.type === 'element' ? '元素笔记' : '文本笔记'}</small><time>{formatTime(note)}</time></span>
+              </button>;
+            })}
+          </section>) : <div className="empty-results"><MagnifyingGlass size={32} weight="duotone" /><h2>没有匹配的笔记</h2><p>换一个关键词或清除筛选条件。</p><button type="button" onClick={clearFilters}>清除筛选</button></div>}
+        </section>
+        <div className={mobileDetailOpen ? 'detail-pane mobile-detail-open' : 'detail-pane'}>
+          <NoteDetail note={selectedNote} onChange={updateNote} onDelete={deleteNote} onCloseMobile={() => setMobileDetailOpen(false)} />
         </div>
-    );
+      </div>
+    </main>
+
+    <nav className="mobile-bottom-nav" aria-label="移动端导航">
+      <button type="button" aria-current={scope === 'all'} onClick={() => {setScope('all'); setMobileDetailOpen(false);}}><ListBullets size={21} /><span>笔记</span></button>
+      <button type="button" aria-current={scope === 'favorites'} onClick={() => {setScope('favorites'); setMobileDetailOpen(false);}}><Star size={21} weight={scope === 'favorites' ? 'fill' : 'regular'} /><span>收藏</span></button>
+      <button type="button" aria-current={site !== 'all'} onClick={() => {setSite(site === 'all' ? sites[0] ?? 'all' : 'all'); setMobileDetailOpen(false);}}><GlobeSimple size={21} /><span>网站</span></button>
+    </nav>
+  </div>;
 }
+
 export default Main;

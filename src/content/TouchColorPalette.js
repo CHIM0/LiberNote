@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
+import {ListBullets} from '@phosphor-icons/react';
 import {MARK_COLORS, selectableElementAtPoint} from './touch';
-import listIcon from '../static/img/list.png';
 
 function TouchColorPalette({disabled = false, onPreview, onComplete, onCancel, onOpenNotebook}) {
     const activeDrag = useRef(null);
@@ -108,7 +108,7 @@ function TouchColorPalette({disabled = false, onPreview, onComplete, onCancel, o
                 onPointerDown={event => event.stopPropagation()}
                 onClick={onOpenNotebook}
             >
-                <img src={listIcon} alt="" />
+                <ListBullets size={18} weight="bold" aria-hidden="true" />
             </button>
             <span className="libernote-touch-palette-divider" aria-hidden="true" />
             {MARK_COLORS.map(color => (

@@ -37,6 +37,7 @@
     "webpack-merge": "^6.0.1"
   },
   "dependencies": {
+    "@phosphor-icons/react": "^2.1.10",
     "events": "^3.3.0",
     "html2canvas": "^1.4.1",
     "nanoid": "^5.1.6",

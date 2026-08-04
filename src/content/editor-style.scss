@@ -1,373 +1,386 @@
-$overshoots-timing-function: cubic-bezier(0.175, 0.885, 0.32, 1.10);
-/*  退场动画 */
-@keyframes jumpIn {
-    from {
-        opacity: 0;
-        transform: translateY(-10px);
-    }
-    to {
-        opacity: 1;
-        transform: translateY(0px);
-    }
+$motion: cubic-bezier(.22, 1, .36, 1);
+
+@keyframes libernote-glass-in {
+    from { opacity: 0; transform: translateY(8px) scale(.97); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
 }
-.text-area-container{
-    position: absolute;
-    top:20px;
-    right: -5px;
-    width: 400px;
-    height: 200px;
-    background: rgba(0, 0, 0, 0.1);
-    box-shadow: 0 2.85965px 0 #000000, 0 0 0 1.2021px rgba(0, 0, 0, 0.7);
-    backdrop-filter: blur(37px);
-    /* Note: backdrop-filter has minimal browser support */
-    border-radius: 14px;
+
+.jumpIn{
+    animation: libernote-glass-in .24s $motion both;
 }
-.jumpIn {
-    animation: 0.5s $overshoots-timing-function 0s 1 both jumpIn;
-}
+
 .trigger-area{
     position: fixed;
-    // border: black solid 1px;
 }
+
 .libernote-editor-buttons{
     position: fixed;
     display: flex;
     flex-direction: row-reverse;
-    justify-content: space-around;
     align-items: center;
-    &>div{
-        margin-left: 5px;
-    }
+    gap: 6px;
+    padding: 6px;
+    border: 1px solid rgba(49,55,77,.14);
+    border-radius: 16px;
+    background: rgba(247,248,252,.78);
+    box-shadow: 0 13px 36px rgba(22,29,57,.16), inset 0 1px 0 rgba(255,255,255,.82);
+    backdrop-filter: blur(28px) saturate(1.35);
+    animation: libernote-glass-in .2s $motion both;
 }
+
+.text-area-container{
+    position: absolute;
+    top: 54px;
+    right: 0;
+    box-sizing: border-box;
+    width: 390px;
+    height: 190px;
+    overflow: hidden;
+    border: 1px solid rgba(49,55,77,.15);
+    border-radius: 17px;
+    background: rgba(250,250,253,.90);
+    box-shadow: 0 18px 48px rgba(22,29,57,.18), inset 0 1px 0 rgba(255,255,255,.88);
+    backdrop-filter: blur(30px) saturate(1.25);
+}
+
 .libernote-editor-buttons-touch{
-    left: max(12px, env(safe-area-inset-left));
-    right: max(78px, calc(66px + env(safe-area-inset-right)));
-    bottom: max(14px, env(safe-area-inset-bottom));
-    top: auto;
+    z-index: 7;
+    top: auto !important;
+    right: max(74px, calc(62px + env(safe-area-inset-right)));
+    bottom: max(13px, env(safe-area-inset-bottom));
+    left: max(12px, env(safe-area-inset-left)) !important;
+    flex-direction: row;
     justify-content: flex-start;
-    z-index: 2;
 
     .text-area-container{
         position: fixed;
-        left: max(12px, env(safe-area-inset-left));
-        right: max(76px, calc(64px + env(safe-area-inset-right)));
-        bottom: max(66px, calc(54px + env(safe-area-inset-bottom)));
         top: auto;
+        right: max(74px, calc(62px + env(safe-area-inset-right)));
+        bottom: max(64px, calc(52px + env(safe-area-inset-bottom)));
+        left: max(12px, env(safe-area-inset-left));
         width: auto;
-        height: min(200px, 34vh);
+        height: min(210px, 35vh);
     }
 }
+
+.textArea{
+    position: absolute;
+    inset: 8px;
+    overflow: auto;
+    padding: 13px 14px;
+    border: 1px solid rgba(49,55,77,.12);
+    border-radius: 12px;
+    outline: 0;
+    background: rgba(255,255,255,.82);
+    color: #1f2230;
+    box-shadow: inset 0 1px 3px rgba(27,33,58,.045);
+    font-size: 14px;
+    line-height: 1.55;
+    transition: border-color .16s ease, box-shadow .16s ease, background .16s ease;
+
+    &:empty::before{
+        color: rgba(63,68,86,.45);
+        content: '写下笔记…';
+    }
+
+    &:focus{
+        border-color: rgba(98,116,245,.40);
+        background: #fff;
+        box-shadow: 0 0 0 3px rgba(98,116,245,.13), inset 0 1px 3px rgba(27,33,58,.03);
+    }
+}
+
+.libernote-color-selector{
+    display: inline-flex;
+    align-items: center;
+    height: 40px;
+    gap: 7px;
+    padding: 0 9px;
+    border: 1px solid rgba(49,55,77,.12);
+    border-radius: 12px;
+    background: rgba(255,255,255,.66);
+
+    .libernote-color-button,
+    .libernote-color-button-active{
+        box-sizing: border-box;
+        width: 21px;
+        height: 21px;
+        margin: 0;
+        padding: 0;
+        border: 3px solid rgba(255,255,255,.92);
+        border-radius: 50%;
+        outline: 1px solid rgba(50,55,74,.14);
+        box-shadow: 0 1px 4px rgba(27,33,58,.12);
+        touch-action: manipulation;
+        transition: transform .15s $motion, outline-color .15s ease;
+    }
+
+    .libernote-color-button:hover{ transform: scale(1.12); }
+    .libernote-color-button-active{
+        outline-color: #6274f5;
+        transform: scale(.94);
+    }
+}
+
+.libernote-editor{
+    position: fixed;
+    right: max(18px, env(safe-area-inset-right));
+    bottom: max(18px, env(safe-area-inset-bottom));
+    width: 108px;
+    height: 54px;
+
+    .libernote-editor-main{
+        position: absolute;
+        inset: 0;
+        overflow: hidden;
+        border: 1px solid rgba(49,55,77,.14);
+        border-radius: 18px;
+        background: rgba(247,248,252,.78);
+        box-shadow: 0 13px 36px rgba(22,29,57,.16), inset 0 1px 0 rgba(255,255,255,.84);
+        backdrop-filter: blur(28px) saturate(1.35);
+    }
+
+    .libernote-editor-bottom-middle{
+        position: absolute;
+        inset: 7px;
+        display: flex;
+        justify-content: space-between;
+        gap: 6px;
+    }
+
+    .libernote-button{
+        width: 40px;
+        height: 40px;
+        border-color: transparent;
+        background: transparent;
+        box-shadow: none;
+    }
+}
+
+.libernote-editor-open{ width: 30rem; height: calc(8rem + 55px); }
+.libernote-editor-close{ width: 100%; height: 100%; }
+
 .libernote-touch-palette{
     position: fixed;
-    right: max(16px, env(safe-area-inset-right));
-    bottom: max(18px, env(safe-area-inset-bottom));
+    z-index: 6;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(13px, env(safe-area-inset-bottom));
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 10px;
-    border-radius: 999px;
-    background: rgba(255,255,255,0.86);
-    box-shadow: 0 4px 18px rgba(0,0,0,0.2), 0 0 0 1px rgba(0,0,0,0.18);
-    backdrop-filter: blur(14px);
+    align-items: center;
+    gap: 9px;
+    padding: 8px;
+    border: 1px solid rgba(49,55,77,.14);
+    border-radius: 22px;
+    background: rgba(247,248,252,.80);
+    box-shadow: 0 15px 42px rgba(22,29,57,.18), inset 0 1px 0 rgba(255,255,255,.88);
+    backdrop-filter: blur(28px) saturate(1.35);
     touch-action: none;
     user-select: none;
     -webkit-user-select: none;
 }
-.libernote-touch-palette-disabled{
-    opacity: 0.45;
-}
+
+.libernote-touch-palette-disabled{ opacity: .5; }
+
 .libernote-touch-notebook-button{
     box-sizing: border-box;
     display: grid;
     place-items: center;
-    width: 32px;
-    height: 32px;
-    padding: 6px;
-    border: 1.5px solid rgba(0,0,0,0.72);
-    border-radius: 10px;
-    background: #fff;
-    box-shadow: 0 2px 0 rgba(0,0,0,0.72);
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border: 1px solid rgba(49,55,77,.12);
+    border-radius: 13px;
+    background: rgba(255,255,255,.74);
+    color: #3b4050;
+    box-shadow: inset 0 1px 0 #fff, 0 3px 10px rgba(27,33,58,.08);
     touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
+    transition: transform .15s $motion, background .15s ease;
 
-    img{
-        width: 18px;
-        height: 18px;
-    }
+    &:active{ transform: scale(.93); background: rgba(232,234,242,.94); }
 }
-.libernote-touch-notebook-button:active{
-    transform: translateY(1px);
-    box-shadow: 0 1px 0 rgba(0,0,0,0.72);
-}
+
 .libernote-touch-palette-divider{
-    width: 26px;
+    width: 28px;
     height: 1px;
-    background: rgba(0,0,0,0.16);
+    background: rgba(49,55,77,.12);
 }
+
 .libernote-touch-color,
 .libernote-touch-color-dragging{
     box-sizing: border-box;
-    width: 32px;
-    height: 32px;
+    width: 34px;
+    height: 34px;
     padding: 0;
-    border: 2px solid rgba(0,0,0,0.72);
+    border: 4px solid rgba(255,255,255,.9);
     border-radius: 50%;
-    box-shadow: 0 2px 5px rgba(0,0,0,0.24), inset 0 0 0 2px rgba(255,255,255,0.64);
+    outline: 1px solid rgba(49,55,77,.18);
+    box-shadow: 0 4px 12px rgba(27,33,58,.14);
 }
+
+.libernote-touch-color{
+    display: block;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform .15s $motion;
+
+    &:active{ transform: scale(.92); }
+    &:disabled{ cursor: wait; }
+}
+
+.libernote-touch-color-dragging{
+    position: fixed;
+    z-index: 9;
+    pointer-events: none;
+    background: var(--libernote-drag-color);
+    transform: translate(-50%, -50%) scale(1.2);
+}
+
 .libernote-touch-note-pin{
     position: fixed;
-    z-index: 3;
+    z-index: 4;
     box-sizing: border-box;
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
-    padding: 5px;
+    width: 44px;
+    height: 44px;
+    padding: 6px;
     border: 0;
     border-radius: 50%;
     background: transparent;
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
 }
+
 .libernote-touch-note-pin-visual{
     box-sizing: border-box;
     display: grid;
     place-items: center;
-    width: 30px;
-    height: 30px;
-    padding: 6px;
-    border: 1.5px solid rgba(0,0,0,0.82);
+    width: 29px;
+    height: 29px;
+    border: 4px solid rgba(255,255,255,.86);
     border-radius: 50%;
+    outline: 1px solid rgba(49,55,77,.22);
     background: var(--libernote-note-color);
-    box-shadow: 0 2px 0 rgba(0,0,0,0.82), 0 5px 12px rgba(0,0,0,0.18), inset 0 0 0 1.5px rgba(255,255,255,0.62);
-
-    img{
-        width: 15px;
-        height: 15px;
-    }
+    color: #fff;
+    box-shadow: 0 6px 16px rgba(22,29,57,.18);
+    transition: transform .15s $motion, box-shadow .15s ease;
 }
+
 .libernote-touch-note-pin:active .libernote-touch-note-pin-visual,
 .libernote-touch-note-pin-active .libernote-touch-note-pin-visual{
-    transform: translateY(2px);
-    box-shadow: 0 1px 0 rgba(0,0,0,0.82), 0 4px 12px rgba(0,0,0,0.18), inset 0 0 0 2px rgba(255,255,255,0.62);
+    transform: scale(.9);
+    box-shadow: 0 3px 9px rgba(22,29,57,.16);
 }
+
 .libernote-touch-note-preview{
     position: fixed;
-    z-index: 5;
+    z-index: 8;
+    right: max(72px, calc(60px + env(safe-area-inset-right)));
+    bottom: max(13px, env(safe-area-inset-bottom));
     left: max(12px, env(safe-area-inset-left));
-    right: max(76px, calc(64px + env(safe-area-inset-right)));
-    bottom: max(14px, env(safe-area-inset-bottom));
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
-    min-height: min(220px, 36vh);
-    max-height: min(340px, 42vh);
-    padding: 10px 14px 12px;
+    min-height: min(230px, 37vh);
+    max-height: min(390px, 48vh);
+    padding: 10px 15px 0;
     overflow: hidden;
-    border: 2px solid rgba(0,0,0,0.82);
-    border-radius: 16px;
-    background: rgba(255,255,255,0.94);
-    box-shadow: 0 4px 0 rgba(0,0,0,0.82), 0 16px 36px rgba(0,0,0,0.2);
-    backdrop-filter: blur(18px);
-    animation: 0.22s $overshoots-timing-function 0s 1 both jumpIn;
+    border: 1px solid rgba(49,55,77,.15);
+    border-radius: 21px;
+    background: rgba(249,250,253,.91);
+    box-shadow: 0 18px 54px rgba(22,29,57,.22), inset 0 1px 0 rgba(255,255,255,.9);
+    backdrop-filter: blur(30px) saturate(1.3);
+    animation: libernote-glass-in .24s $motion both;
 
     header{
         display: grid;
         grid-template-columns: auto 1fr auto;
         align-items: center;
-        min-height: 32px;
+        min-height: 34px;
         gap: 8px;
     }
 }
+
 .libernote-touch-note-preview-handle{
-    width: 38px;
+    width: 36px;
     height: 4px;
-    margin: 0 auto 4px;
+    margin: 0 auto 3px;
     border-radius: 999px;
-    background: rgba(0,0,0,0.24);
+    background: rgba(49,55,77,.20);
 }
+
 .libernote-touch-note-preview-color{
-    width: 12px;
-    height: 12px;
-    border: 1.5px solid rgba(0,0,0,0.76);
+    width: 11px;
+    height: 11px;
+    border: 3px solid rgba(255,255,255,.9);
     border-radius: 50%;
+    outline: 1px solid rgba(49,55,77,.18);
 }
+
 .libernote-touch-note-preview-close{
     grid-column: 3;
     justify-self: end;
-    min-width: 36px;
-    min-height: 32px;
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 34px;
     padding: 0;
     border: 0;
-    border-radius: 9px;
+    border-radius: 10px;
     background: transparent;
-    color: rgba(0,0,0,0.62);
-    font-size: 26px;
-    font-weight: 300;
-    line-height: 1;
+    color: rgba(49,55,77,.62);
     touch-action: manipulation;
 }
+
 .libernote-touch-note-preview-content{
     flex: 1;
-    max-height: min(190px, 23vh);
-    padding: 8px 2px 12px;
+    max-height: min(230px, 28vh);
+    padding: 9px 2px 14px;
     overflow: auto;
-    color: #111;
+    color: #202330;
     font-size: 16px;
-    line-height: 1.55;
+    line-height: 1.58;
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+
 .libernote-touch-note-preview-edit{
     display: flex;
     align-items: center;
     justify-content: center;
-    width: calc(100% + 28px);
-    min-height: 48px;
+    width: calc(100% + 30px);
+    min-height: 50px;
     gap: 7px;
+    margin-top: auto;
     border: 0;
-    border-top: 1px solid rgba(0,0,0,0.18);
-    border-radius: 0;
-    background: rgba(255,255,255,0.72);
-    color: #111;
+    border-top: 1px solid rgba(49,55,77,.11);
+    background: rgba(255,255,255,.46);
+    color: #394151;
     font-size: 14px;
-    font-weight: 500;
-    transform: translate(-14px, 12px);
+    font-weight: 560;
+    transform: translateX(-15px);
     touch-action: manipulation;
 
-    img{
-        width: 18px;
-        height: 18px;
-    }
+    &:active{ background: rgba(98,116,245,.08); }
 }
-.libernote-touch-note-preview-edit:active{
-    transform: translate(-14px, 13px);
-    background: rgba(0,0,0,0.04);
-}
-.libernote-touch-color{
-    display: block;
-    touch-action: none;
-    -webkit-tap-highlight-color: transparent;
-}
-.libernote-touch-color:disabled{
-    cursor: wait;
-}
-.libernote-touch-color-dragging{
-    position: fixed;
-    z-index: 4;
-    pointer-events: none;
-    background: var(--libernote-drag-color);
-    transform: translate(-50%, -50%) scale(1.16);
-}
-.libernote-editor-open{
-    width: 30rem;
-    height: calc(8rem + 55px);
-}
-.libernote-editor-close{
-    width: 100px;
-    height: 50px;
-}
-.libernote-editor {
-    position: fixed;
-    right: 10%;
-    bottom: 4%;
-    transform: translateX(-50%);
-    .libernote-editor-main{
-        transition: 0.15s $overshoots-timing-function all;
-        box-sizing: border-box;
-        background: linear-gradient(rgba(143, 192, 250,0.5), rgba(250, 228, 227,1));
-        // box-shadow: 0px 0px 0px 0.5px rgba(0, 0, 0, 1), 0px 4px 20px rgba(0, 0, 0, 0.15);
-        // box-shadow: 0px 0px 0px 1px rgba(0, 0, 0, 1), 0px 1px 0px 1px rgba(0, 0, 0, 1);
-        backdrop-filter: blur(15px);
-        /* Note: backdrop-filter has minimal browser support */
-        border-radius: 14px;
-        position: fixed;
-        left: 50%;
-        transform: translateX(-50%);
-        bottom: 0px;
-        overflow: hidden;
-    }
-    .libernote-editor-bottom-middle{
-        position: absolute;
-        bottom: 5px;
-        left: calc(50% - 45px);
-        height: 40px;
-        width: 90px;
-        display: flex;
-        justify-content: space-between;
-    }
-}
-.textArea {
-    position: absolute;
-    margin: 5px;
-    top: 20px;
-    bottom: 0px;
-    width: calc(100% - 10px);
-    border-radius: 10px;
-    padding: 10px;
-    background-color: white;
-    box-shadow: 0px 0px 0px 1px rgba(0, 0, 0, 1),0px 0px 0px 1px rgba(0, 0, 0, 1);
-    transform: translateY(0px);
-    transition: 0.25s ease-in-out all;
-}
-.textArea:focus{
-    outline: none;
-    transform: translateY(-2px);
-    box-shadow: 0px 0px 0px 1px rgba(0, 0, 0, 1),0px 2px 0px 1px rgba(0, 0, 0, 1);
-    -webkit-appearance:none;
-}
-span.libernote-link {
+
+span.libernote-link{
     display: inline-block;
-    padding-top:2px;
-    padding-bottom:2px;
-    padding-left:5px;
-    padding-right:5px;
-    border-radius: 100px;
-    box-shadow: 0px 0px 0px 0.5px rgba(0, 0, 0, 1),0px 2px 0px 0.5px rgba(0, 0, 0, 1);
-    background-color: whitesmoke;
+    padding: 2px 6px;
+    border: 1px solid rgba(49,55,77,.14);
+    border-radius: 999px;
+    background: rgba(247,248,252,.82);
+    color: #5668ed;
 }
+
 img.libernote-button-img{
-    width:20px;
-    height:20px;
-    vertical-align: baseline;
+    width: 19px;
+    height: 19px;
 }
-.libernote-color-selector{
-    display: inline-block;
-    width: 130px;
-    height: 40px;
-    background: #FFFFFF;
-    border-radius: 10px;
-    transform: translateY(-1px);
-    position: relative;
-    box-shadow: 0px 0px 0px 1px rgba(0, 0, 0, 1), 0px 1px 0px 1px rgba(0, 0, 0, 1);
-    user-select: none;
-    padding: 5px;
-    .libernote-color-button{
-        display: inline-block;
-        margin:5px;
-        padding:0px;
-        border: 1px solid black;
-        outline: none;
-        width: 20px;
-        height: 20px;
-        border-radius: 5px;
-        transform: translateY(0px);
-        position: relative;
-        box-shadow: 0px 1px 0px black;
-        touch-action: manipulation;
-    }
-    .libernote-color-button-active{
-        display: inline-block;
-        margin:5px;
-        padding:0px;
-        border: 1px solid black;
-        outline: none;
-        width: 20px;
-        height: 20px;
-        border-radius: 5px;
-        transform: translateY(1px);
-        position: relative;
-        
-        box-shadow: 0px 0px 0px black;
-    }
+
+@media (prefers-reduced-motion: reduce){
+    .jumpIn,
+    .libernote-editor-buttons,
+    .libernote-touch-note-preview{ animation: none; }
 }

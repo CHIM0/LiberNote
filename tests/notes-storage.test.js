@@ -86,4 +86,51 @@ describe('NotesStorage interface', () => {
         await expect(NotesStorage.changeNote('deleted-note', {pic: 'late'})).resolves.toBeUndefined();
         expect(items).toEqual({});
     });
+
+    it('returns every indexed note for the aggregation workspace', async () => {
+        items.hostnamelist = ['example.com', 'docs.example.com'];
+        items['example.com'] = {pathnamelist: ['/article', '/guide']};
+        items['docs.example.com'] = {pathnamelist: ['/api']};
+        items['example.com/article'] = {notelist: ['note-1']};
+        items['example.com/guide'] = {notelist: ['missing-note', 'note-2']};
+        items['docs.example.com/api'] = {notelist: ['note-3']};
+        items['note-1'] = {noteid: 'note-1', type: 'element'};
+        items['note-2'] = {noteid: 'note-2', type: 'range'};
+        items['note-3'] = {noteid: 'note-3', type: 'element'};
+
+        await expect(NotesStorage.getAllNotes()).resolves.toEqual([
+            items['note-1'],
+            items['note-2'],
+            items['note-3'],
+        ]);
+        expect(items['example.com/guide'].notelist).toEqual(['note-2']);
+    });
+
+    it('persists aggregation metadata without changing the legacy note identity', async () => {
+        items['note-1'] = {
+            noteid: 'note-1',
+            type: 'element',
+            style: 'default',
+            comment: 'Original',
+        };
+
+        await NotesStorage.changeNote('note-1', {
+            title: 'State lifecycle',
+            tags: ['React', '状态'],
+            favorite: true,
+            style: 'blue',
+            comment: 'Edited',
+        });
+
+        expect(items['note-1']).toMatchObject({
+            noteid: 'note-1',
+            type: 'element',
+            title: 'State lifecycle',
+            tags: ['React', '状态'],
+            favorite: true,
+            style: 'blue',
+            comment: 'Edited',
+        });
+        expect(new Date(items['note-1'].updatedAt).toString()).not.toBe('Invalid Date');
+    });
 });
