@@ -5,6 +5,8 @@ import { getStyle } from './sticker/colors';
 import { mergeAll } from './sticker/geometry';
 import { findOffset, createRangeByTextObj } from './sticker/range';
 import { saveElementAsPic } from './sticker/screenshot';
+import { ElementAnchorService } from '../domain/elementAnchor';
+import { captureDomSnapshot } from '../domain/domSnapshot';
 import "./Animation.scss"
 // const demo_cssSelectors = {
 //     elementObj: 'stylename',
@@ -32,22 +34,29 @@ import "./Animation.scss"
 // }
 class Sticker {
     savecallback = ()=>{};
-    constructor(callback) {
+    constructor(callback, {anchorService = new ElementAnchorService()} = {}) {
         console.log('create new sticker');
         this.lock = false;
         this.cssSelectors = {};
+        this.anchorService = anchorService;
+        this.anchorWatches = new Map();
+        this.elementNotes = new Map();
         NotesStorage.getCurPageNotes().then(async(notes) => {
             console.log('当前页面笔记列表',notes);
             let ranges = []
             for(let note of notes){
                 // await this.waitfunction();
                 if(note.type === 'element'){
-                    console.log('cssSelector',note.cssSelector);
-                    if(!document.querySelector(note.cssSelector)){
-                        console.log('丢失');
-                        continue;
+                    if(note.anchor){
+                        this.watchElementNote(note);
+                    }else{
+                        console.log('cssSelector',note.cssSelector);
+                        if(!document.querySelector(note.cssSelector)){
+                            console.log('丢失');
+                            continue;
+                        }
+                        this.repaintElement(document.querySelector(note.cssSelector), note.noteid, note.comment, note.style);
                     }
-                    this.repaintElement(document.querySelector(note.cssSelector), note.noteid, note.comment, note.style);
                 }else if(note.type === 'range'){
                     // 创建range对象
                     let range = createRangeByTextObj(note);
@@ -66,6 +75,45 @@ class Sticker {
             callback(ranges);
             this.savecallback = callback;
         })
+    }
+    watchElementNote(note, {replace = false} = {}){
+        const previousNote = this.elementNotes.get(note.noteid) ?? {};
+        const currentNote = {...previousNote,...note};
+        this.elementNotes.set(note.noteid,currentNote);
+        if(!currentNote.anchor) return;
+        if(this.anchorWatches.has(note.noteid)){
+            if(!replace) return;
+            this.anchorWatches.get(note.noteid)();
+            this.anchorWatches.delete(note.noteid);
+        }
+        let boundElement = null;
+        const stop = this.anchorService.watch(currentNote.anchor, result => {
+            if(result.status === 'resolved'){
+                if(boundElement && boundElement !== result.element){
+                    this.detachElementNote(boundElement, note.noteid);
+                }
+                if(boundElement !== result.element){
+                    boundElement = result.element;
+                    const latestNote = this.elementNotes.get(note.noteid) ?? currentNote;
+                    this.repaintElement(result.element, note.noteid, latestNote.comment, latestNote.style);
+                }
+            }else if(boundElement){
+                this.detachElementNote(boundElement, note.noteid);
+                boundElement = null;
+            }
+        });
+        this.anchorWatches.set(note.noteid, stop);
+    }
+    detachElementNote(element, noteid){
+        const cssSelector = Object.keys(this.cssSelectors).find(selector => (
+            this.cssSelectors[selector].elementObj?.noteid === noteid
+        )) ?? getCssSelector(element);
+        const entry = this.cssSelectors[cssSelector];
+        if(!entry || entry.elementObj?.noteid !== noteid) return;
+        entry.elementObj = null;
+        const style = document.getElementById(cssSelector);
+        if(style) style.innerHTML = '';
+        if(entry.textObj.length === 0) delete this.cssSelectors[cssSelector];
     }
     // range对象才需要nanoID, 若对象已有笔记，返回noteid
     checksticker(element, nanoID){
@@ -116,14 +164,18 @@ class Sticker {
     changeElementComment(element,noteid,comment){
         let style = this.getStyleElement(element)
         this.cssSelectors[getCssSelector(element)].elementObj.comment = comment;
+        const note = this.elementNotes.get(noteid);
+        if(note) this.elementNotes.set(noteid,{...note,comment});
         this.setStyleInner(style, element, this.createComplexSvg(element));
         NotesStorage.changeNote(noteid,{comment:comment})
     }
     // 重新绘制笔记
     reloadStick(){
+        this.anchorService.refresh();
         // 重绘图像
         Object.keys(this.cssSelectors).forEach(cssSelector => {
             let element = document.querySelector(cssSelector);
+            if(!element) return;
             let style = this.getStyleElement(element);
             this.setStyleInner(style, element, this.createComplexSvg(element));
         })
@@ -146,6 +198,17 @@ class Sticker {
                 resolve();
             }, 1000)
         })
+    }
+
+    updateElementRepresentation(element, noteid, patch = {}){
+        const anchor = this.anchorService.capture(element);
+        const domSnapshot = captureDomSnapshot(element);
+        const note = this.elementNotes.get(noteid);
+        if(note)this.watchElementNote({...note,...patch,anchor},{replace:true});
+        NotesStorage.changeNote(noteid,{...patch,anchor,domSnapshot});
+        saveElementAsPic(element)
+            .then(pic=>NotesStorage.changeNote(noteid,{pic}))
+            .catch(()=>{});
     }
 
     async setStyleInner(styleElement, element, svgContent){
@@ -320,6 +383,13 @@ class Sticker {
     stickElement(element, stylename="default"){
         // 创建新的nanoid
         let nanoID = nanoid(10);
+        const anchor = this.anchorService.capture(element);
+        const domSnapshot = captureDomSnapshot(element);
+        const page = {
+            pathname: window.location.pathname,
+            hostname: window.location.hostname,
+            href: window.location.href,
+        };
         let style = this.getStyleElement(element)
         this.cssSelectors[getCssSelector(element)].elementObj = {
             stylename:stylename,
@@ -327,9 +397,17 @@ class Sticker {
             comment: '',
         };
         this.setStyleInner(style, element, this.createComplexSvg(element));
-        saveElementAsPic(element).then(res=>{
-            NotesStorage.addElementNote(element, res, nanoID, stylename);
-        })
+        NotesStorage.addElementNote(element, '', nanoID, stylename, '', {anchor, domSnapshot, page});
+        saveElementAsPic(element)
+            .then(pic=>NotesStorage.changeNote(nanoID,{pic}))
+            .catch(()=>{});
+        this.watchElementNote({
+            type: 'element',
+            noteid: nanoID,
+            style: stylename,
+            comment: '',
+            anchor,
+        });
         return nanoID;
     }
     repaintElement(element, noteid, comment,stylename="default"){
@@ -354,9 +432,7 @@ class Sticker {
         this.setStyleInner(style, element, this.createComplexSvg(element));
         // 改变颜色需要重新生成pic
         if(stylename!==prestylename){
-            saveElementAsPic(element).then(res=>{
-                NotesStorage.changeNote(noteid,{comment:comment,style:stylename,pic:res})
-            })
+            this.updateElementRepresentation(element,noteid,{comment:comment,style:stylename});
         }
     }
     refreshRange(range, noteid,{comment,stylename}){
@@ -373,9 +449,7 @@ class Sticker {
         this.setStyleInner(style, startContainerParentElement, this.createComplexSvg(startContainerParentElement));
         NotesStorage.changeNote(noteid,{comment:comment,style:stylename})
         // 改变range内容需要重新生成pic（如果有element元素的话）
-        saveElementAsPic(startContainerParentElement).then(res=>{
-            if(elementObj?.noteid)NotesStorage.changeNote(elementObj.noteid,{pic:res})
-        })
+        if(elementObj?.noteid)this.updateElementRepresentation(startContainerParentElement,elementObj.noteid);
     }
     removeElement(element){
         let cssSelector = getCssSelector(element);
@@ -383,6 +457,10 @@ class Sticker {
         let noteid = this.cssSelectors[cssSelector].elementObj.noteid;
         this.cssSelectors[cssSelector].elementObj = null;
         this.setStyleInner(style, element, this.createComplexSvg(element));
+        const stop = this.anchorWatches.get(noteid);
+        if(stop) stop();
+        this.anchorWatches.delete(noteid);
+        this.elementNotes.delete(noteid);
         NotesStorage.deleteNote(noteid);
     }
     stickRange(range, stylename="default"){
@@ -412,9 +490,7 @@ class Sticker {
         NotesStorage.addRangeNote(range, nanoID,stylename);
         // 若有elementObj则更新element笔记
         if(elementObj){
-            saveElementAsPic(startContainerParentElement).then(res=>{
-                NotesStorage.changeNote(elementObj.noteid,{pic:res})
-            })
+            this.updateElementRepresentation(startContainerParentElement,elementObj.noteid);
         }
         return nanoID;
     };
@@ -444,9 +520,7 @@ class Sticker {
         this.setStyleInner(style, startContainerParentElement, this.createComplexSvg(startContainerParentElement));
         NotesStorage.deleteNote(noteid);
         if(elementObj){
-            saveElementAsPic(startContainerParentElement).then(res=>{
-                NotesStorage.changeNote(elementObj.noteid,{pic:res})
-            })
+            this.updateElementRepresentation(startContainerParentElement,elementObj.noteid);
         }
     }
     getStyleElement(element) {

@@ -22,26 +22,32 @@ const NotesStorage = {
         pathname = pathname ? pathname : window.location.pathname;
         return get(hostname+pathname).then(res=>res?.notelist ?? []);
     },
-    changeNote(nanoID,{style,comment,pic}){
+    changeNote(nanoID,{style,comment,pic,anchor,domSnapshot}){
         return get(nanoID).then(res=>{
+            if(!res) return undefined;
             res.style = style?style:res.style;
             res.comment = comment || comment === '' ?comment:res.comment;
             res.pic = pic || pic === '' ?pic:res.pic;
+            if(anchor !== undefined) res.anchor = anchor;
+            if(domSnapshot !== undefined) res.domSnapshot = domSnapshot;
             return set(nanoID,res);
         });
     },
-    addElementNote(element, pic,nanoID, style, comment){
+    addElementNote(element, pic,nanoID, style, comment, metadata = {}){
+        const page = metadata.page ?? window.location;
         let note = {
             type: "element",
             noteid: nanoID,
             style: style?style:"default",
             comment: comment?comment:"",
             pic: pic,
-            cssSelector: getCssSelector(element),
-            pathname: window.location.pathname,
-            hostname: window.location.hostname,
-            url: window.location.href,
+            cssSelector: metadata.anchor?.cssPath ?? getCssSelector(element),
+            pathname: page.pathname,
+            hostname: page.hostname,
+            url: page.href,
         }
+        if(metadata.anchor) note.anchor = metadata.anchor;
+        if(metadata.domSnapshot) note.domSnapshot = metadata.domSnapshot;
         let addhostnameList = get('hostnamelist').then(res=>{
             res = res?res:[];
             if(!res.includes(note.hostname)){

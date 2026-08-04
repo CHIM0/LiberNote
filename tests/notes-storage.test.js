@@ -61,4 +61,19 @@ describe('NotesStorage interface', () => {
         expect(() => NotesStorage.importData({hostnamelist: 'invalid'})).toThrow('hostnamelist 格式错误');
         await expect(NotesStorage.exportData()).resolves.toEqual({existing: {noteid: 'existing'}});
     });
+
+    it('persists anchors and DOM snapshots independently from screenshot generation', async () => {
+        items['note-1'] = {noteid: 'note-1', type: 'element', pic: ''};
+        const anchor = {version: 1, tagName: 'article'};
+        const domSnapshot = {version: 1, width: 100, height: 50, html: '<article>Saved</article>'};
+
+        await NotesStorage.changeNote('note-1', {anchor, domSnapshot});
+
+        expect(items['note-1']).toMatchObject({anchor, domSnapshot, pic: ''});
+    });
+
+    it('ignores a late screenshot update after its note was deleted', async () => {
+        await expect(NotesStorage.changeNote('deleted-note', {pic: 'late'})).resolves.toBeUndefined();
+        expect(items).toEqual({});
+    });
 });

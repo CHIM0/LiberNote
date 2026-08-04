@@ -19,6 +19,18 @@
     max-width: 100%;
     /* 向父元素定位 */
 }
+.element-note-dom{
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    iframe{
+        display: block;
+        border: 0;
+        pointer-events: none;
+        transform-origin: top left;
+        background: transparent;
+    }
+}
 .textArea {
     min-height: 3rem;
     margin: 5px;

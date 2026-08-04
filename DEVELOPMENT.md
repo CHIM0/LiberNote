@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- Node.js 22 (see `.nvmrc`; Node.js 20 or newer is supported)
+- Node.js 22 (see `.nvmrc`; Node.js 20.19 or newer is supported)
 - npm 10 or newer
 - A current Chromium-based browser
 
@@ -73,5 +73,12 @@ LiberNote currently keeps a small index in `chrome.storage.local`:
 - each hostname stores a `pathnamelist`;
 - each `hostname + pathname` key stores a `notelist`;
 - each note ID points to the note record.
+
+New element notes also store two versioned representations:
+
+- `anchor` combines stable attributes, text, ancestry, sibling context, and a structural path. Its lifecycle resolver follows `pushState`, `replaceState`, hash navigation, and DOM mutations so temporarily missing SPA elements can be rebound when they return.
+- `domSnapshot` contains sanitized DOM plus the visual CSS needed to reconstruct the element in an inert notebook iframe. The screenshot remains as a fallback for legacy notes, oversized subtrees, canvas, video, embedded documents, and shadow DOM.
+
+The DOM snapshot is persisted before screenshot generation. A slow or failed screenshot must never prevent the element note from being saved.
 
 Import replaces the complete local store only after the backup's references and note types have been validated.

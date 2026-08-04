@@ -1,0 +1,182 @@
+const SNAPSHOT_VERSION = 1;
+const MAX_SNAPSHOT_NODES = 1500;
+const MAX_SNAPSHOT_HTML_LENGTH = 1_500_000;
+const URL_ATTRIBUTES = ['src', 'href', 'poster', 'action', 'formaction', 'xlink:href'];
+const BLOCKED_ELEMENTS = 'script,iframe,frame,frameset,object,embed,portal,base,meta,link,style';
+const UNSUPPORTED_ELEMENTS = 'canvas,video,iframe,frame,object,embed,portal';
+const CAPTURED_STYLE_PROPERTIES = [
+    'display', 'visibility', 'opacity', 'position', 'inset', 'top', 'right', 'bottom', 'left', 'z-index',
+    'box-sizing', 'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height',
+    'margin', 'margin-block', 'margin-inline', 'padding', 'padding-block', 'padding-inline',
+    'border', 'border-width', 'border-style', 'border-color', 'border-radius', 'outline', 'outline-offset',
+    'overflow', 'overflow-x', 'overflow-y', 'clip', 'clip-path',
+    'float', 'clear', 'columns', 'column-gap', 'column-rule',
+    'flex', 'flex-flow', 'flex-grow', 'flex-shrink', 'flex-basis', 'order',
+    'align-content', 'align-items', 'align-self', 'justify-content', 'justify-items', 'justify-self', 'gap',
+    'grid', 'grid-area', 'grid-template', 'grid-template-areas', 'grid-template-columns', 'grid-template-rows',
+    'grid-column', 'grid-row', 'grid-auto-flow', 'grid-auto-columns', 'grid-auto-rows',
+    'table-layout', 'border-collapse', 'border-spacing', 'caption-side', 'empty-cells',
+    'color', 'background', 'background-color', 'background-image', 'background-position', 'background-size',
+    'background-repeat', 'background-origin', 'background-clip', 'box-shadow',
+    'font', 'font-family', 'font-size', 'font-style', 'font-weight', 'font-stretch', 'font-variant',
+    'line-height', 'letter-spacing', 'word-spacing', 'white-space', 'tab-size',
+    'text-align', 'text-align-last', 'text-indent', 'text-transform', 'text-overflow', 'text-shadow',
+    'text-decoration', 'text-decoration-color', 'text-decoration-line', 'text-decoration-style',
+    'word-break', 'overflow-wrap', 'hyphens', 'vertical-align', 'direction', 'writing-mode',
+    'list-style', 'list-style-position', 'list-style-type', 'list-style-image',
+    'object-fit', 'object-position', 'image-rendering',
+    'transform', 'transform-origin', 'transform-box', 'perspective', 'perspective-origin',
+    'filter', 'backdrop-filter', 'mix-blend-mode', 'isolation',
+    'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-linecap',
+    'stroke-linejoin', 'stroke-dasharray', 'paint-order', 'shape-rendering',
+    'content', 'quotes', 'counter-increment', 'counter-reset',
+];
+
+function safeAbsoluteUrl(value, baseUrl) {
+    if (!value || value.startsWith('#')) return value;
+    try {
+        const url = new URL(value, baseUrl);
+        if (['http:', 'https:', 'data:'].includes(url.protocol)) return url.href;
+    } catch (_error) {
+        return null;
+    }
+    return null;
+}
+
+function copyRuntimeState(source, clone) {
+    if (source instanceof source.ownerDocument.defaultView.HTMLInputElement) {
+        clone.setAttribute('value', source.value);
+        if (source.checked) clone.setAttribute('checked', '');
+        else clone.removeAttribute('checked');
+    } else if (source instanceof source.ownerDocument.defaultView.HTMLTextAreaElement) {
+        clone.textContent = source.value;
+    } else if (source instanceof source.ownerDocument.defaultView.HTMLOptionElement) {
+        if (source.selected) clone.setAttribute('selected', '');
+        else clone.removeAttribute('selected');
+    } else if (source instanceof source.ownerDocument.defaultView.HTMLImageElement && source.currentSrc) {
+        clone.setAttribute('src', source.currentSrc);
+        clone.removeAttribute('srcset');
+        clone.removeAttribute('sizes');
+    }
+}
+
+function serializeComputedStyle(computed) {
+    const declarations = [];
+    for (const property of CAPTURED_STYLE_PROPERTIES) {
+        const value = computed.getPropertyValue(property);
+        if (value) declarations.push(`${property}:${value}`);
+    }
+    for (let index = 0; index < computed.length; index++) {
+        const property = computed[index];
+        if (property.startsWith('--')) declarations.push(`${property}:${computed.getPropertyValue(property)}`);
+    }
+    return declarations.join(';');
+}
+
+function copyComputedStyle(source, clone, windowRef) {
+    clone.setAttribute('style', serializeComputedStyle(windowRef.getComputedStyle(source)));
+}
+
+function capturePseudoStyles(source, clone, windowRef, index) {
+    if (windowRef.navigator?.userAgent?.includes('jsdom')) return [];
+    const rules = [];
+    for (const pseudo of ['::before', '::after']) {
+        const computed = windowRef.getComputedStyle(source, pseudo);
+        const content = computed.getPropertyValue('content');
+        if (!content || content === 'none' || content === 'normal') continue;
+        clone.setAttribute('data-libernote-snapshot-node', String(index));
+        rules.push(`[data-libernote-snapshot-node="${index}"]${pseudo}{${serializeComputedStyle(computed)}}`);
+    }
+    return rules;
+}
+
+function sanitizeClone(clone, baseUrl) {
+    for (const blocked of Array.from(clone.querySelectorAll(BLOCKED_ELEMENTS))) blocked.remove();
+    const elements = [clone, ...clone.querySelectorAll('*')];
+    for (const element of elements) {
+        for (const attribute of Array.from(element.attributes)) {
+            const name = attribute.name.toLowerCase();
+            if (name.startsWith('on') || ['srcdoc', 'nonce', 'integrity'].includes(name)) {
+                element.removeAttribute(attribute.name);
+            }
+        }
+        for (const name of URL_ATTRIBUTES) {
+            if (!element.hasAttribute(name)) continue;
+            const safeUrl = safeAbsoluteUrl(element.getAttribute(name), baseUrl);
+            if (safeUrl) element.setAttribute(name, safeUrl);
+            else element.removeAttribute(name);
+        }
+        if (element.hasAttribute('srcset')) {
+            const srcset = element.getAttribute('srcset')
+                .split(',')
+                .map(candidate => {
+                    const [url, descriptor] = candidate.trim().split(/\s+/, 2);
+                    const safeUrl = safeAbsoluteUrl(url, baseUrl);
+                    return safeUrl ? `${safeUrl}${descriptor ? ` ${descriptor}` : ''}` : null;
+                })
+                .filter(Boolean)
+                .join(', ');
+            if (srcset) element.setAttribute('srcset', srcset);
+            else element.removeAttribute('srcset');
+        }
+        if (element.tagName === 'A') element.removeAttribute('target');
+    }
+}
+
+function captureDomSnapshot(element, {maxNodes = MAX_SNAPSHOT_NODES} = {}) {
+    if (!element || element.nodeType !== 1) throw new TypeError('只能保存 DOM 元素快照');
+    const descendants = element.querySelectorAll('*');
+    if (descendants.length + 1 > maxNodes) return null;
+    if (element.matches(`${BLOCKED_ELEMENTS},${UNSUPPORTED_ELEMENTS}`) || element.querySelector(UNSUPPORTED_ELEMENTS)) return null;
+    if ([element, ...descendants].some(node => node.shadowRoot)) return null;
+    const documentRef = element.ownerDocument;
+    const windowRef = documentRef.defaultView;
+    const clone = element.cloneNode(true);
+    const sources = [element, ...descendants];
+    if (sources.some(node => node.scrollTop !== 0 || node.scrollLeft !== 0)) return null;
+    const clones = [clone, ...clone.querySelectorAll('*')];
+    const pseudoRules = [];
+    for (let index = 0; index < sources.length; index++) {
+        copyRuntimeState(sources[index], clones[index]);
+        copyComputedStyle(sources[index], clones[index], windowRef);
+        pseudoRules.push(...capturePseudoStyles(sources[index], clones[index], windowRef, index));
+    }
+    const baseUrl = documentRef.location?.href ?? windowRef.location?.href ?? '';
+    sanitizeClone(clone, baseUrl);
+    const html = clone.outerHTML;
+    if (html.length > MAX_SNAPSHOT_HTML_LENGTH) return null;
+    const rect = element.getBoundingClientRect();
+    return {
+        version: SNAPSHOT_VERSION,
+        baseUrl,
+        width: Math.max(1, Math.ceil(rect.width || element.scrollWidth || 1)),
+        height: Math.max(1, Math.ceil(rect.height || element.scrollHeight || 1)),
+        html,
+        pseudoCss: pseudoRules.join(''),
+    };
+}
+
+function escapeHtmlAttribute(value) {
+    return String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+
+function isValidDomSnapshot(snapshot) {
+    return Boolean(
+        snapshot
+        && snapshot.version === SNAPSHOT_VERSION
+        && typeof snapshot.html === 'string'
+        && snapshot.html.length > 0
+        && Number.isFinite(snapshot.width)
+        && Number.isFinite(snapshot.height)
+    );
+}
+
+function createSnapshotDocument(snapshot) {
+    if (!isValidDomSnapshot(snapshot)) return null;
+    const width = Math.max(1, Math.ceil(snapshot.width));
+    const height = Math.max(1, Math.ceil(snapshot.height));
+    const pseudoCss = String(snapshot.pseudoCss ?? '').replace(/<\//g, '<\\/');
+    return `<!doctype html><html><head><meta charset="utf-8"><base href="${escapeHtmlAttribute(snapshot.baseUrl ?? '')}"><style>html,body{margin:0;padding:0;width:${width}px;min-height:${height}px;overflow:hidden;background:transparent}body{pointer-events:none}*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}${pseudoCss}</style></head><body>${snapshot.html}</body></html>`;
+}
+
+export { captureDomSnapshot, createSnapshotDocument, isValidDomSnapshot };

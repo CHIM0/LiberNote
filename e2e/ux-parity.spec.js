@@ -1,15 +1,65 @@
 const { createServer } = require('node:http');
 const path = require('node:path');
 const { chromium, expect, test } = require('@playwright/test');
+const { PNG } = require('pngjs');
 
 let server;
 let context;
 let baseUrl;
+let extensionId;
+
+function pixelDifferenceRatio(leftBuffer, rightBuffer) {
+  const left = PNG.sync.read(leftBuffer);
+  const right = PNG.sync.read(rightBuffer);
+  let bestRatio = 1;
+  for (let shiftX = -2; shiftX <= 2; shiftX++) {
+    for (let shiftY = -2; shiftY <= 2; shiftY++) {
+      const leftStartX = Math.max(0, shiftX);
+      const rightStartX = Math.max(0, -shiftX);
+      const leftStartY = Math.max(0, shiftY);
+      const rightStartY = Math.max(0, -shiftY);
+      const width = Math.min(left.width - leftStartX, right.width - rightStartX);
+      const height = Math.min(left.height - leftStartY, right.height - rightStartY);
+      let changedPixels = 0;
+      for (let y = 0; y < height; y++) {
+        for (let x = 0; x < width; x++) {
+          const leftIndex = ((y + leftStartY) * left.width + x + leftStartX) * 4;
+          const rightIndex = ((y + rightStartY) * right.width + x + rightStartX) * 4;
+          const largestChannelDifference = Math.max(
+            Math.abs(left.data[leftIndex] - right.data[rightIndex]),
+            Math.abs(left.data[leftIndex + 1] - right.data[rightIndex + 1]),
+            Math.abs(left.data[leftIndex + 2] - right.data[rightIndex + 2]),
+            Math.abs(left.data[leftIndex + 3] - right.data[rightIndex + 3]),
+          );
+          if (largestChannelDifference > 8) changedPixels++;
+        }
+      }
+      bestRatio = Math.min(bestRatio, changedPixels / (width * height));
+    }
+  }
+  return {
+    ratio: bestRatio,
+    leftSize: {width: left.width, height: left.height},
+    rightSize: {width: right.width, height: right.height},
+  };
+}
+
+function presentation(element) {
+  const properties = ['display', 'box-sizing', 'width', 'height', 'padding', 'border', 'background-color', 'color', 'font-family', 'font-size', 'font-weight', 'line-height'];
+  return [element, ...element.querySelectorAll('*')].map(node => {
+    const style = getComputedStyle(node);
+    return {
+      tagName: node.tagName,
+      text: node.childElementCount === 0 ? node.textContent : null,
+      style: Object.fromEntries(properties.map(property => [property, style.getPropertyValue(property)])),
+    };
+  });
+}
 
 test.beforeAll(async () => {
   server = createServer((_request, response) => {
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    response.end(`<!doctype html><html><body><main><h1 id="title">LiberNote fixture</h1><p id="copy">Selectable text</p></main></body></html>`);
+    response.end(`<!doctype html><html><body><main><h1 id="title">LiberNote fixture</h1><p id="copy">Selectable text</p><div id="dynamic-mount"><section class="original-shell"><article data-testid="dynamic-card" style="box-sizing:border-box;width:360px;padding:18px;border:2px solid rgb(20,30,40);background:rgb(245,248,255);font-family:Arial,sans-serif"><h2 style="margin:0 0 8px">Dynamic lesson</h2><p style="margin:0">This element can disappear and return.</p></article></section></div></main></body></html>`);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -22,6 +72,8 @@ test.beforeAll(async () => {
     headless: true,
     args: [`--disable-extensions-except=${extensionPath}`, `--load-extension=${extensionPath}`],
   });
+  const serviceWorker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker');
+  extensionId = new URL(serviceWorker.url()).host;
 });
 
 test.afterAll(async () => {
@@ -54,4 +106,83 @@ test('preserves the original two-layer element-selection UX', async () => {
   await expect(selectionRect).toHaveAttribute('opacity', '1');
   await expect(selectionRect).toHaveClass(/slideIn/);
   await expect(interactLayer.locator('.libernote-editor-buttons')).toBeAttached();
+});
+
+test('restores a dynamic SPA element and uses DOM as the notebook primary representation', async () => {
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  const interactLayer = page.locator('#libernote-interact-layer');
+  const originalElement = page.locator('[data-testid="dynamic-card"]');
+  const originalElementPng = await originalElement.screenshot();
+  const originalPresentation = await originalElement.evaluate(presentation);
+
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+  await page.locator('[data-testid="dynamic-card"]').hover({position: {x: 4, y: 4}});
+  const createButton = interactLayer.locator('.libernote-editor-buttons > .libernote-button');
+  await expect(createButton).toHaveCount(1);
+  await createButton.hover();
+  await expect(createButton).toHaveClass(/libernote-button-normal-hover/);
+  await createButton.click();
+  await expect(interactLayer.locator('.libernote-color-selector')).toBeAttached();
+
+  const serviceWorker = context.serviceWorkers()[0];
+  let elementNote;
+  await expect.poll(async () => {
+    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
+    elementNote = Object.values(items).find(value => value?.type === 'element' && value.anchor);
+    return Boolean(elementNote?.domSnapshot?.html);
+  }).toBe(true);
+
+  expect(elementNote.anchor.version).toBe(1);
+  expect(elementNote.anchor.attributes['data-testid']).toBe('dynamic-card');
+  expect(elementNote.domSnapshot.html).toContain('Dynamic lesson');
+
+  await page.locator('[data-testid="dynamic-card"]').evaluate(element => element.remove());
+  await page.waitForTimeout(150);
+  await page.locator('#dynamic-mount').evaluate(mount => {
+    mount.innerHTML = `<div class="replacement-layout"><aside>New sibling</aside><div><article class="replacement-card" data-testid="dynamic-card" style="box-sizing:border-box;width:360px;padding:18px;border:2px solid rgb(20,30,40);background:rgb(245,248,255);font-family:Arial,sans-serif"><h2 style="margin:0 0 8px">Dynamic lesson</h2><p style="margin:0">This element can disappear and return.</p></article></div></div>`;
+  });
+
+  await expect.poll(() => page.locator('[data-testid="dynamic-card"]').evaluate(element => {
+    const content = getComputedStyle(element, '::after').content;
+    return content !== 'none' && content.includes('111,125,255');
+  })).toBe(true);
+
+  const notebook = await context.newPage();
+  await notebook.goto(`chrome-extension://${extensionId}/main.html`);
+  const snapshotFrame = notebook.locator('.element-note-dom iframe');
+  await expect(snapshotFrame).toBeAttached();
+  await expect(snapshotFrame).toHaveAttribute('sandbox', 'allow-same-origin');
+  await expect(notebook.locator('.element-note-pic[data-screenshot-fallback="true"]')).toHaveCount(0);
+  const snapshotDocument = snapshotFrame.contentFrame();
+  const restoredElement = snapshotDocument.locator('[data-testid="dynamic-card"]');
+  await expect(restoredElement.locator('h2')).toHaveText('Dynamic lesson');
+  const restoredPresentation = await restoredElement.evaluate(presentation);
+  expect(restoredPresentation).toEqual(originalPresentation);
+  const pixelComparison = pixelDifferenceRatio(await restoredElement.screenshot(), originalElementPng);
+  expect(Math.abs(pixelComparison.leftSize.width - pixelComparison.rightSize.width)).toBeLessThanOrEqual(1);
+  expect(Math.abs(pixelComparison.leftSize.height - pixelComparison.rightSize.height)).toBeLessThanOrEqual(1);
+  expect(pixelComparison.ratio).toBeLessThan(0.02);
+
+  await serviceWorker.evaluate(async note => {
+    const pageKey = note.hostname + note.pathname;
+    const page = await new Promise(resolve => chrome.storage.local.get(pageKey, items => resolve(items[pageKey])));
+    page.notelist.push('legacy-screenshot-note');
+    await new Promise(resolve => chrome.storage.local.set({
+      [pageKey]: page,
+      'legacy-screenshot-note': {
+        type: 'element',
+        noteid: 'legacy-screenshot-note',
+        hostname: note.hostname,
+        pathname: note.pathname,
+        style: 'default',
+        comment: '',
+        pic: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
+      },
+    }, resolve));
+  }, elementNote);
+  await notebook.reload();
+  await expect(notebook.locator('.element-note-pic[data-screenshot-fallback="true"]')).toHaveCount(1);
 });
