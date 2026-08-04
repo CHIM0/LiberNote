@@ -18,6 +18,7 @@ import trashcan from "../static/img/trashcan.png"
 import edit from "../static/img/edit.png"
 import { nanoid } from 'nanoid';
 import TouchColorPalette from './TouchColorPalette';
+import TouchNotePreview from './TouchNotePreview';
 import {isTouchInput, MARK_COLORS} from './touch';
     // 创建文本选择框
 function Editor({rects}) {
@@ -26,16 +27,20 @@ function Editor({rects}) {
     const [stickers, setStickers] = useState({});
     const [observer, setObserver] = useState(null);
     const textArea = useRef(null);
+    const editorButtons = useRef(null);
     const [curComment, setCurComment] = useState('');
     const [eleClick, setEleClick] = useState(false);
-    const [isopen,setIsopen] = useState(() => isTouchInput());
+    const [isopen,setIsopen] = useState(false);
     const [curSelectedElement, setCurSelectedElement] = useState(null);
     const [curSelectedNoteid, setCurSelectedNoteid] = useState(null);
     // 触发区域
     const [triggerRanges, setTriggerRanges] = useState([]);
     // 选中内容是否已经做笔记
     const [isSticked, setIsSticked] = useState(false);
+    const isStickedRef = useRef(false);
     const [isTextEditorOpen, setIsTextEditorOpen] = useState(false);
+    const [touchNotes, setTouchNotes] = useState([]);
+    const [previewNote, setPreviewNote] = useState(null);
     function stopPropagation(event){
         event.stopPropagation()
     }
@@ -44,13 +49,11 @@ function Editor({rects}) {
     }
     function onMouseLeaveHandler(event) {
         switchElementSelector(false)
-        console.log('mouseLeave改变时设置curselectedelement为null')
         // setCurSelectedElement(null);
     }
     function wheelHandler(e) {
         // 判断向上滚动还是向下滚动 并赋予合适的退出动画
-        console.log('wheel改变时设置curselectedelement为null')
-        setCurSelectedElement(null);        
+        setCurSelectedElement(current => current === null ? current : null);
     }
     // let curSelectedElement = null;
     // 开关元素选择模块 true为开启 false为关闭
@@ -66,7 +69,6 @@ function Editor({rects}) {
         if(curSelectedElement){
             // 如果是Range对象
             if(curSelectedElement instanceof Range){
-                console.log('Range note!')
                 noteid = currentSticker().stickRange(curSelectedElement, 'default');
                 // 更新交互区域
                 setTriggerRanges([...triggerRanges, {range:curSelectedElement, noteid:noteid}]);
@@ -75,10 +77,10 @@ function Editor({rects}) {
             }
             // 如果是元素对象
             if(curSelectedElement instanceof Element){
-                console.log('Element note!')
                 noteid = currentSticker().stickElement(curSelectedElement, stylename);
             }
             setIsSticked(true);
+            isStickedRef.current = true;
             setCurSelectedNoteid(noteid)
             setIsTextEditorOpen(false);
         }
@@ -87,52 +89,51 @@ function Editor({rects}) {
     function clickdeleteHandler(){
         if(curSelectedElement){
             if(curSelectedElement instanceof Range){
-                console.log('Range note!')
                 stickers[window.location.hostname+window.location.pathname].removeRange(curSelectedElement, curSelectedNoteid);
                 // 移除交互区
                 setTriggerRanges(triggerRanges.filter(item => item.range !== curSelectedElement));
             }
             // 如果是元素对象
             if(curSelectedElement instanceof Element){
-                console.log('Element note!')
                 stickers[window.location.hostname+window.location.pathname].removeElement(curSelectedElement);
             }
             setIsSticked(false);
+            isStickedRef.current = false;
             setIsTextEditorOpen(false);
+            setPreviewNote(null);
         }
     }
-    useEffect(()=>{
-        console.log('curSelectedElement',curSelectedElement)
-    },[isSticked])
     function clickEditHandler(){
         setIsTextEditorOpen(isTextEditorOpen?false:true);
         // setIsTextEditorOpen(true);
     }
     useEffect(() => {// 重要，固定下这个值，不然有bug
-        if(isTextEditorOpen){
-            eventBus.emit('switchTextSelector',{state:false});
+        if(isTextEditorOpen && textArea.current){
             textArea.current.innerHTML = curComment;
             textArea.current.focus();
-        }else{
-            eventBus.emit('switchTextSelector',{state:true});
         }
     }, [isTextEditorOpen]);
     useEffect(()=>{
-        let state = isopen; // 重要，固定下这个值，不然有bug
+        let state = touchMode ? false : isopen;
         eventBus.emit('switchElementSelector',{state});
         eventBus.emit('clearTextRects');
-        console.log('isopen改变时设置curselectedelement为null')
         setCurSelectedElement(null);
         setCurComment('');
         setIsSticked(false);
-    },[isopen])
+        isStickedRef.current = false;
+    },[isopen, touchMode])
+    useEffect(()=>{
+        eventBus.emit('switchTextSelector',{
+            state: (touchMode || isopen) && !isTextEditorOpen,
+            touchMode,
+        });
+    },[touchMode, isopen, isTextEditorOpen])
     useEffect(() => {
         const primaryPointer = window.matchMedia?.('(pointer: coarse)');
         const anyPointer = window.matchMedia?.('(any-pointer: coarse)');
         const updateTouchMode = () => {
             const enabled = isTouchInput();
             setTouchMode(enabled);
-            if(enabled) setIsopen(true);
         };
         primaryPointer?.addEventListener?.('change', updateTouchMode);
         anyPointer?.addEventListener?.('change', updateTouchMode);
@@ -201,31 +202,52 @@ function Editor({rects}) {
         }
     }, [isopen, stickers])
     useEffect(()=>{
-        eventBus.addListener('selected-change', ({element})=>{
+        const selectedChangeHandler = ({element})=>{
             setCurSelectedElement(element);
             setIsTextEditorOpen(false);
             const sticker = currentSticker();
             if(!sticker) return;
             let {noteid,comment} = sticker.checksticker(element);
             setIsSticked(noteid?true:false);
+            isStickedRef.current = Boolean(noteid);
             if(noteid)setCurSelectedNoteid(noteid);
             if(comment){
                 setCurComment(comment);
             }else{
                 setCurComment('');
             }
-        })
+        };
+        const textSelectionChangeHandler = ({range}) => {
+            setCurSelectedElement(range);
+            setCurSelectedNoteid(null);
+            setCurComment('');
+            setIsSticked(false);
+            isStickedRef.current = false;
+            setIsTextEditorOpen(false);
+        };
+        const textSelectionClearHandler = () => {
+            if(isStickedRef.current) return;
+            setCurSelectedElement(current => current instanceof Range ? null : current);
+            setCurSelectedNoteid(null);
+            setCurComment('');
+            setIsTextEditorOpen(false);
+        };
+        eventBus.addListener('selected-change', selectedChangeHandler);
+        eventBus.addListener('text-selection-change', textSelectionChangeHandler);
+        eventBus.addListener('text-selection-clear', textSelectionClearHandler);
         return ()=>{
-            eventBus.removeAllListeners('selected-change');
+            eventBus.removeListener('selected-change', selectedChangeHandler);
+            eventBus.removeListener('text-selection-change', textSelectionChangeHandler);
+            eventBus.removeListener('text-selection-clear', textSelectionClearHandler);
         }
     },[stickers])
     useEffect(()=>{
-        if(curComment)setIsTextEditorOpen(true);
-    }, [curComment])
+        if(!touchMode && curComment)setIsTextEditorOpen(true);
+    }, [curComment, touchMode])
     useEffect(()=>{
-        if(isTextEditorOpen){
-            if(textArea?.current)textArea.current.innerHTML = curComment;
-            else textArea.current.focus();
+        if(isTextEditorOpen && textArea.current){
+            textArea.current.innerHTML = curComment;
+            textArea.current.focus();
         }
     }, [isTextEditorOpen])
     // stickers 调用相关
@@ -236,13 +258,11 @@ function Editor({rects}) {
                 let hostname = window.location.hostname;
                 let pathname = window.location.pathname;
                 if(!stickers[hostname+pathname]){
-                    console.log('新建sticker');
                     // 若没有现有sticker，则创建一个
-                    let sticker = new Sticker(setTriggerRanges);
+                    let sticker = new Sticker(setTriggerRanges, {onNotesChange:setTouchNotes});
                     setStickers({...stickers, [hostname+pathname]:sticker});
                 }else{
                     // 若有sticker，则直接沿用
-                    console.log('沿用sticker')
                     stickers[hostname+pathname].reloadStick();
                 }
             },0);
@@ -258,7 +278,6 @@ function Editor({rects}) {
                 // 判断origin是否变化
                 let curOrigin = window.location.hostname+window.location.pathname;
                 if(curOrigin !== origin){
-                    console.log('origin变化，重新选用sticker');
                     stickers[origin].closeSticker();
                     setOrigin(curOrigin);
                     clearTimeout(timer);
@@ -272,7 +291,6 @@ function Editor({rects}) {
         setObserver(observer);
         return ()=>{
             observer.disconnect();
-            console.log('disconnect observer');
         }
     }, [stickers,origin])
     function troller(func, context) {
@@ -300,6 +318,8 @@ function Editor({rects}) {
     function completeTouchSelection(element, color){
         const sticker = currentSticker();
         if(!sticker) return;
+        eventBus.emit('touch-selection-finish');
+        setPreviewNote(null);
 
         const existing = sticker.checksticker(element) ?? {};
         let noteid = existing.noteid;
@@ -314,6 +334,7 @@ function Editor({rects}) {
             setCurSelectedNoteid(noteid);
             setCurComment(existing.comment ?? '');
             setIsSticked(true);
+            isStickedRef.current = true;
             setIsTextEditorOpen(true);
         });
         if(textArea.current){
@@ -322,7 +343,7 @@ function Editor({rects}) {
         }
     }
     function cancelTouchSelection(){
-        eventBus.emit('touch-selection-cancel');
+        eventBus.emit('touch-selection-finish');
     }
     function colorPointerDown(event){
         event.currentTarget.className = 'libernote-color-button-active';
@@ -351,12 +372,38 @@ function Editor({rects}) {
         }else if(curSelectedElement instanceof Element){
             sticker.changeElementComment(curSelectedElement, curSelectedNoteid, value);
         }
+        const noteState = sticker.checksticker(curSelectedElement, curSelectedNoteid) ?? {};
+        const plainText = document.createElement('div');
+        plainText.innerHTML = value;
+        setTouchNotes(notes => {
+            const remaining = notes.filter(item => item.noteid !== curSelectedNoteid);
+            if(!plainText.textContent?.trim()) return remaining;
+            return [...remaining, {
+                type:curSelectedElement instanceof Range ? 'range' : 'element',
+                target:curSelectedElement,
+                noteid:curSelectedNoteid,
+                comment:value,
+                stylename:noteState.stylename ?? 'default',
+            }];
+        });
         setCurComment(value);
+    }
+    const closeTouchEditor = ()=>{
+        if(!touchMode) return;
+        setIsTextEditorOpen(false);
+        setCurSelectedElement(null);
+        setCurSelectedNoteid(null);
+        setIsSticked(false);
+        isStickedRef.current = false;
+    }
+    const textAreaBlurHandler = event=>{
+        saveCurrentComment();
+        if(editorButtons.current?.contains(event.relatedTarget)) return;
+        closeTouchEditor();
     }
     const keydownHandler = (e)=>{
         if(inputFlag){
             if (e.code === 'Enter') {
-                console.log('结束编辑')
                 saveCurrentComment();
                 textArea.current.blur()
                 e.preventDefault();
@@ -368,19 +415,38 @@ function Editor({rects}) {
         let hostname = window.location.hostname;
         let pathname = window.location.pathname;
         setTimeout(()=>{
-            console.log('load sticker');
-            let sticker = new Sticker(setTriggerRanges);
+            let sticker = new Sticker(setTriggerRanges, {onNotesChange:setTouchNotes});
             setStickers({...stickers, [hostname+pathname]:sticker});
         },500);
     },[])
-    useEffect(()=>{
-        console.log('curSelectedElement', curSelectedElement);
-    }, [curSelectedElement])
+    function openTouchPreview(noteItem){
+        setIsTextEditorOpen(false);
+        setCurSelectedElement(null);
+        setPreviewNote(noteItem);
+    }
+    function closeTouchPreview(){
+        setPreviewNote(null);
+    }
+    function editTouchPreview(noteItem){
+        flushSync(() => {
+            setPreviewNote(null);
+            setCurSelectedElement(noteItem.target);
+            setCurSelectedNoteid(noteItem.noteid);
+            setCurComment(noteItem.comment);
+            setIsSticked(true);
+            isStickedRef.current = true;
+            setIsTextEditorOpen(true);
+        });
+        if(textArea.current){
+            textArea.current.innerHTML = noteItem.comment;
+            textArea.current.focus({preventScroll:true});
+        }
+    }
     // TODO 鼠标进入editor之后复原selector状态
     return (
     <>
         {/* 交互区域 */}
-        {
+        {!touchMode &&
             triggerRanges.map(triggerRange=>{
                 let range = triggerRange.range;
                 let noteid = triggerRange.noteid;
@@ -397,14 +463,14 @@ function Editor({rects}) {
         {/* 悬浮按钮 */}
         {
             curSelectedElement?
-            <div className={`libernote-editor-buttons${touchMode ? ' libernote-editor-buttons-touch' : ''}`} style={touchMode ? undefined : {
+            <div ref={editorButtons} className={`libernote-editor-buttons${touchMode ? ' libernote-editor-buttons-touch' : ''}`} style={touchMode ? undefined : {
                     left:isSticked?curSelectedElement.getBoundingClientRect().left+curSelectedElement.getBoundingClientRect().width - 230:curSelectedElement.getBoundingClientRect().left+curSelectedElement.getBoundingClientRect().width - 50,
                     top:curSelectedElement.getBoundingClientRect().top+curSelectedElement.getBoundingClientRect().height-3,
             }} onMouseOver={stopPropagation} onMouseMove={stopPropagation}>
                     <>
                         {isTextEditorOpen?
                             (<div className='text-area-container jumpIn'>
-                                <div className='textArea' contentEditable ref={textArea} role="textbox" aria-label="笔记内容" onKeyDown={keydownHandler} onBlur={saveCurrentComment} onMouseOver={stopPropagation} onMouseMove={stopPropagation} onCompositionStart={compositionStartHandler} onCompositionEnd={compositionEndHandler}></div>
+                                <div className='textArea' contentEditable ref={textArea} role="textbox" aria-label="笔记内容" onKeyDown={keydownHandler} onBlur={textAreaBlurHandler} onMouseOver={stopPropagation} onMouseMove={stopPropagation} onCompositionStart={compositionStartHandler} onCompositionEnd={compositionEndHandler}></div>
                             </div>):null
                         }
                         {isSticked &&<>
@@ -432,6 +498,14 @@ function Editor({rects}) {
             onPreview={previewTouchSelection}
             onComplete={completeTouchSelection}
             onCancel={cancelTouchSelection}
+            onOpenNotebook={openMainpage}
+        />}
+        {touchMode && <TouchNotePreview
+            notes={touchNotes}
+            activeNote={previewNote}
+            onOpen={openTouchPreview}
+            onClose={closeTouchPreview}
+            onEdit={editTouchPreview}
         />}
         {/* 全局状态栏 */}
         {!touchMode && <div className={`libernote-editor`} onClick={stopPropagation} onMouseOver={stopPropagation} onMouseMove={stopPropagation} onMouseEnter={onMouseLeaveHandler} onMouseLeave={onMouseEnterHandler}>

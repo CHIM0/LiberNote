@@ -34,48 +34,86 @@ import "./Animation.scss"
 // }
 class Sticker {
     savecallback = ()=>{};
-    constructor(callback, {anchorService = new ElementAnchorService()} = {}) {
-        console.log('create new sticker');
+    constructor(callback, {anchorService = new ElementAnchorService(), onNotesChange = ()=>{}} = {}) {
         this.lock = false;
         this.cssSelectors = {};
         this.anchorService = anchorService;
         this.anchorWatches = new Map();
         this.elementResizeWatches = new Map();
         this.elementNotes = new Map();
+        this.onNotesChange = onNotesChange;
         NotesStorage.getCurPageNotes().then(async(notes) => {
-            console.log('当前页面笔记列表',notes);
             let ranges = []
             for(let note of notes){
+                if(!note || (note.type !== 'element' && note.type !== 'range')) continue;
                 // await this.waitfunction();
-                if(note.type === 'element'){
-                    if(note.anchor){
-                        this.watchElementNote(note);
-                    }else{
-                        console.log('cssSelector',note.cssSelector);
-                        if(!document.querySelector(note.cssSelector)){
-                            console.log('丢失');
-                            continue;
+                try{
+                    if(note.type === 'element'){
+                        if(note.anchor){
+                            this.watchElementNote(note);
+                        }else{
+                            if(!document.querySelector(note.cssSelector)){
+                                continue;
+                            }
+                            this.repaintElement(document.querySelector(note.cssSelector), note.noteid, note.comment, note.style);
                         }
-                        this.repaintElement(document.querySelector(note.cssSelector), note.noteid, note.comment, note.style);
+                    }else if(note.type === 'range'){
+                        // 创建range对象
+                        let range = createRangeByTextObj(note);
+                        this.repaintRange(range, note.noteid, note.comment, {
+                            startContainer:{cssSelector:note.startContainer.cssSelector,offset:note.startContainer.offset},
+                            endContainer:{cssSelector:note.endContainer.cssSelector,offset:note.endContainer.offset},
+                            startOffset:note.startOffset,
+                            endOffset:note.endOffset
+                        }, note.style);
+                        ranges.push({
+                            range:range,
+                            noteid: note.noteid,
+                        });
                     }
-                }else if(note.type === 'range'){
-                    // 创建range对象
-                    let range = createRangeByTextObj(note);
-                    this.repaintRange(range, note.noteid, note.comment, {
-                        startContainer:{cssSelector:note.startContainer.cssSelector,offset:note.startContainer.offset},
-                        endContainer:{cssSelector:note.endContainer.cssSelector,offset:note.endContainer.offset},
-                        startOffset:note.startOffset,
-                        endOffset:note.endOffset
-                    }, note.style);
-                    ranges.push({
-                        range:range,
-                        noteid: note.noteid,
-                    });
+                }catch(_error){
+                    // One stale note must not prevent the rest of the page from restoring.
                 }
             }
             callback(ranges);
             this.savecallback = callback;
+            this.emitNotesChange();
         })
+    }
+    getCommentedNotes(){
+        const notes = [];
+        Object.keys(this.cssSelectors).forEach(cssSelector => {
+            const entry = this.cssSelectors[cssSelector];
+            const element = document.querySelector(cssSelector);
+            if(element && entry.elementObj?.comment){
+                notes.push({
+                    type:'element',
+                    target:element,
+                    noteid:entry.elementObj.noteid,
+                    comment:entry.elementObj.comment,
+                    stylename:entry.elementObj.stylename,
+                });
+            }
+            entry.textObj.forEach(item => {
+                if(!item.comment) return;
+                try{
+                    const range = createRangeByTextObj(item.rangeBuilder);
+                    notes.push({
+                        type:'range',
+                        target:range,
+                        noteid:item.noteid,
+                        comment:item.comment,
+                        stylename:item.stylename,
+                    });
+                }catch(_error){
+                    // The range can be temporarily unavailable while a SPA is replacing its DOM.
+                }
+            });
+        });
+        return notes;
+    }
+    emitNotesChange(){
+        this.onNotesChange(this.getCommentedNotes());
     }
     watchElementNote(note, {replace = false} = {}){
         const previousNote = this.elementNotes.get(note.noteid) ?? {};
@@ -140,6 +178,7 @@ class Sticker {
         const style = document.getElementById(cssSelector);
         if(style) style.innerHTML = '';
         if(entry.textObj.length === 0) delete this.cssSelectors[cssSelector];
+        this.emitNotesChange();
     }
     // range对象才需要nanoID, 若对象已有笔记，返回noteid
     checksticker(element, nanoID){
@@ -148,10 +187,10 @@ class Sticker {
             if(textObjs){
                 for(let textObj of textObjs){
                     if(textObj.noteid === nanoID){
-                        console.log('checksticker, range',textObj.comment);
                         return {
                             noteid:textObj.noteid,
-                            comment:textObj.comment
+                            comment:textObj.comment,
+                            stylename:textObj.stylename,
                         }
                     }
                 }
@@ -164,6 +203,7 @@ class Sticker {
             return elementObj ? {
                 noteid:elementObj.noteid,
                 comment:elementObj.comment,
+                stylename:elementObj.stylename,
             } : {};
         }
     }
@@ -186,6 +226,7 @@ class Sticker {
         }
         this.setStyleInner(style, startContainerParentElement, this.createComplexSvg(startContainerParentElement));
         NotesStorage.changeNote(noteid,{comment:comment})
+        this.emitNotesChange();
     }
     changeElementComment(element,noteid,comment){
         let style = this.getStyleElement(element)
@@ -194,6 +235,7 @@ class Sticker {
         if(note) this.elementNotes.set(noteid,{...note,comment});
         this.setStyleInner(style, element, this.createComplexSvg(element));
         NotesStorage.changeNote(noteid,{comment:comment})
+        this.emitNotesChange();
     }
     // 重新绘制笔记
     reloadStick(){
@@ -215,8 +257,8 @@ class Sticker {
                 });
             })
         })
-        console.log(ranges)
         this.savecallback(ranges);
+        this.emitNotesChange();
     }
     waitfunction(){
         return new Promise((resolve, _)=>{
@@ -263,16 +305,13 @@ class Sticker {
         // 如果flex元素
         // 如果是table元素
         let display = window.getComputedStyle(element).display;
-        console.log(display)
         if(display==="inline"){
-            console.log('inline');
             // 获取上一个display为block的元素
             let target = element;
             while(window.getComputedStyle(target).display !=='block' && window.getComputedStyle(target).display !=='list-item'){
                 target = target.parentElement;
             }
             let targetRect = target.getBoundingClientRect();
-            console.log(targetRect)
             styleElement.innerHTML =`
                 ${cssSelector}::after{
                     content: url("${svg}");
@@ -413,7 +452,6 @@ class Sticker {
         let rects = range.getClientRects();
         let rangeShape = range.getBoundingClientRect();
         let parentRect = mounted.getBoundingClientRect();
-        console.log('parentRect',parentRect);
         let array = [...rects];
         let minrects = mergeAll(array);
         let rectsSvg = Array.prototype.reduce.call(minrects,(
@@ -437,6 +475,7 @@ class Sticker {
             comment: '',
         };
         this.setStyleInner(style, element, this.createComplexSvg(element));
+        this.emitNotesChange();
         const noteCreated = NotesStorage.addElementNote(element, '', nanoID, stylename, '', {anchor, page});
         this.captureElementRepresentationWhenIdle(element,nanoID,noteCreated);
         this.watchElementNote({
@@ -456,6 +495,7 @@ class Sticker {
             comment: comment,
         }
         this.setStyleInner(style, element, this.createComplexSvg(element));
+        this.emitNotesChange();
     }
     refreshElement(element, noteid, {comment,stylename}){
         let style = this.getStyleElement(element)
@@ -472,6 +512,7 @@ class Sticker {
         if(stylename!==prestylename){
             this.updateElementRepresentation(element,noteid,{comment:comment,style:stylename});
         }
+        this.emitNotesChange();
     }
     refreshRange(range, noteid,{comment,stylename}){
         let startContainerParentElement = range.startContainer.parentElement; 
@@ -488,6 +529,7 @@ class Sticker {
         NotesStorage.changeNote(noteid,{comment:comment,style:stylename})
         // 改变range内容需要重新生成pic（如果有element元素的话）
         if(elementObj?.noteid)this.updateElementRepresentation(startContainerParentElement,elementObj.noteid);
+        this.emitNotesChange();
     }
     removeElement(element){
         let cssSelector = getCssSelector(element);
@@ -501,6 +543,7 @@ class Sticker {
         this.stopElementResizeWatch(noteid);
         this.elementNotes.delete(noteid);
         NotesStorage.deleteNote(noteid);
+        this.emitNotesChange();
     }
     stickRange(range, stylename="default"){
         let nanoID = nanoid(10);
@@ -526,11 +569,13 @@ class Sticker {
             },
         });
         this.setStyleInner(style, startContainerParentElement, this.createComplexSvg(startContainerParentElement));
+        this.emitNotesChange();
         NotesStorage.addRangeNote(range, nanoID,stylename);
         // 若有elementObj则更新element笔记
         if(elementObj){
             this.updateElementRepresentation(startContainerParentElement,elementObj.noteid);
         }
+        this.emitNotesChange();
         return nanoID;
     };
     repaintRange(range, noteid, comment, rangeBuilder, stylename="default"){
@@ -544,6 +589,7 @@ class Sticker {
             rangeBuilder: rangeBuilder,
         });
         this.setStyleInner(style, startContainerParentElement, this.createComplexSvg(startContainerParentElement));
+        this.emitNotesChange();
     }
     removeRange(range, noteid){
         let startContainerParentElement = range.startContainer.parentElement; 
@@ -561,13 +607,13 @@ class Sticker {
         if(elementObj){
             this.updateElementRepresentation(startContainerParentElement,elementObj.noteid);
         }
+        this.emitNotesChange();
     }
     getStyleElement(element) {
         let ID = getCssSelector(element);
         let res = document.getElementById(ID);
         if (res){
             res.setAttribute('data-libernote-snapshot-exclude','');
-            console.log('有现成的样式');
             if(!this.cssSelectors[ID]){
                 this.cssSelectors[ID] = {
                     elementObj: null,
@@ -577,7 +623,6 @@ class Sticker {
             // 修改旧样式
             return res;
         }else{
-            console.log('没有现成的样式')
             // 创建新样式
             let style = document.createElement('style');
             style.id = ID;

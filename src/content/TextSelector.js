@@ -1,4 +1,4 @@
-import React ,{useState, useEffect, useCallback} from 'react'
+import React ,{useState, useEffect, useRef} from 'react'
 import "./Animation.scss";
 import TextRects from './TextRects';
 // import TextPoint from './TextPoint';
@@ -15,67 +15,78 @@ function TextSelector(props){
         startOffset: 0,
         endOffset: 0
     });
-    const [ismousedown, setIsmousedown] = useState(false);
-    const selectionChangeHandler = useCallback((e)=>{
-        if(!isOpen)return;
-        let selection = window.getSelection();
-        // selection为空则返回
-        if(selection.rangeCount == 0) return;
-        let tempRange = selection.getRangeAt(0);
-        if(tempRange.startContainer === tempRange.endContainer && tempRange.startOffset === tempRange.endOffset) return;
-        // 判断确实选中了东西，则允许mouseup事件触发
-        setIsmousedown(true);
+    const isOpenRef = useRef(false);
+    const touchModeRef = useRef(false);
+    const pendingRangeRef = useRef(null);
 
-    })
-    const wheelHandler = useCallback(()=>{
-        setRects([]);
-    })
-    const mouseUpHandler = useCallback(()=>{
-        if(ismousedown){
-            setIsmousedown(false);
-            let selection = window.getSelection();
-            let tempRange = selection.getRangeAt(0);
-            setRects(tempRange.getClientRects());
-            setRect([tempRange.getBoundingClientRect()]);
-            // console.log(tempRange.getBoundingClientRect());
-            setCurRange({
-                startContainer: tempRange.startContainer,
-                endContainer: tempRange.endContainer,
-                startOffset: tempRange.startOffset,
-                endOffset: tempRange.endOffset
-            });
-            selection.empty();
-            eventBus.emit('changeRect',{rect:tempRange});
-        }
-        
-    })
-    useEffect(()=>{
-        eventBus.addListener('switchTextSelector', ({state}) => {
-            console.log('setSwitchTextSelector', state)
-            setIsOpen(state);
-        })
-        eventBus.addListener('switchElementSelector',({state})=>{
-            console.log('setSwitchElementSelector', state)
-            setIsOpen(state);
+    function rememberRange(range){
+        setCurRange({
+            startContainer: range.startContainer,
+            endContainer: range.endContainer,
+            startOffset: range.startOffset,
+            endOffset: range.endOffset
         });
-        eventBus.addListener('clearTextRects',()=>{
+    }
+    useEffect(()=>{
+        const switchHandler = ({state, touchMode = false}) => {
+            isOpenRef.current = state;
+            touchModeRef.current = touchMode;
+            setIsOpen(state);
+            if(!state) pendingRangeRef.current = null;
+        };
+        const clearHandler = ()=>{
             setRects([]);
-        })
+        };
+        eventBus.addListener('switchTextSelector', switchHandler);
+        eventBus.addListener('clearTextRects', clearHandler);
+        return () => {
+            eventBus.removeListener('switchTextSelector', switchHandler);
+            eventBus.removeListener('clearTextRects', clearHandler);
+        };
     },[])
     useEffect(()=>{
-        console.log('isopen change to', isOpen)
         if(!isOpen) return;
-        console.log('open!')
+        const selectionChangeHandler = ()=>{
+            if(!isOpenRef.current) return;
+            const selection = window.getSelection();
+            if(selection.rangeCount === 0 || selection.isCollapsed){
+                pendingRangeRef.current = null;
+                if(touchModeRef.current){
+                    setRects([]);
+                    eventBus.emit('text-selection-clear');
+                }
+                return;
+            }
+
+            const range = selection.getRangeAt(0).cloneRange();
+            pendingRangeRef.current = range;
+            if(touchModeRef.current){
+                rememberRange(range);
+                setRects([]);
+                eventBus.emit('text-selection-change',{range});
+            }
+        };
+        const wheelHandler = ()=>setRects([]);
+        const mouseUpHandler = ()=>{
+            if(touchModeRef.current) return;
+            const range = pendingRangeRef.current;
+            if(!range) return;
+            pendingRangeRef.current = null;
+            setRects(range.getClientRects());
+            setRect([range.getBoundingClientRect()]);
+            rememberRange(range);
+            window.getSelection().removeAllRanges();
+            eventBus.emit('changeRect',{rect:range});
+        };
         document.addEventListener('selectionchange', selectionChangeHandler);
         document.addEventListener('wheel', wheelHandler);
         document.addEventListener('mouseup', mouseUpHandler);
         return ()=>{
-            console.log('remove')
             document.removeEventListener('selectionchange', selectionChangeHandler);
             document.removeEventListener('wheel', wheelHandler);
             document.removeEventListener('mouseup', mouseUpHandler);
         }
-    }, [isOpen, selectionChangeHandler, wheelHandler])
+    }, [isOpen])
     return (
         <>
             <TextRects

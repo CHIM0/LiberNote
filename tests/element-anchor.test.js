@@ -100,4 +100,16 @@ describe('element anchor module', () => {
         stop();
         service.disconnect();
     });
+
+    it('keeps an anchor on the same stored page when search and hash state change', () => {
+        document.body.innerHTML = '<main><article data-testid="route-card">Route content</article></main>';
+        history.replaceState({}, '', '/reader?theme=light#chapter-one');
+        const anchor = captureElementAnchor(document.querySelector('article'));
+
+        history.replaceState({}, '', '/reader?theme=dark#chapter-two');
+
+        const result = resolveElementAnchor(anchor);
+        expect(result.status).toBe('resolved');
+        expect(result.element).toBe(document.querySelector('article'));
+    });
 });

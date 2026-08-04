@@ -76,6 +76,34 @@ $overshoots-timing-function: cubic-bezier(0.175, 0.885, 0.32, 1.10);
 .libernote-touch-palette-disabled{
     opacity: 0.45;
 }
+.libernote-touch-notebook-button{
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 6px;
+    border: 1.5px solid rgba(0,0,0,0.72);
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 2px 0 rgba(0,0,0,0.72);
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+
+    img{
+        width: 18px;
+        height: 18px;
+    }
+}
+.libernote-touch-notebook-button:active{
+    transform: translateY(1px);
+    box-shadow: 0 1px 0 rgba(0,0,0,0.72);
+}
+.libernote-touch-palette-divider{
+    width: 26px;
+    height: 1px;
+    background: rgba(0,0,0,0.16);
+}
 .libernote-touch-color,
 .libernote-touch-color-dragging{
     box-sizing: border-box;
@@ -85,6 +113,136 @@ $overshoots-timing-function: cubic-bezier(0.175, 0.885, 0.32, 1.10);
     border: 2px solid rgba(0,0,0,0.72);
     border-radius: 50%;
     box-shadow: 0 2px 5px rgba(0,0,0,0.24), inset 0 0 0 2px rgba(255,255,255,0.64);
+}
+.libernote-touch-note-pin{
+    position: fixed;
+    z-index: 3;
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    padding: 5px;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+.libernote-touch-note-pin-visual{
+    box-sizing: border-box;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    padding: 6px;
+    border: 1.5px solid rgba(0,0,0,0.82);
+    border-radius: 50%;
+    background: var(--libernote-note-color);
+    box-shadow: 0 2px 0 rgba(0,0,0,0.82), 0 5px 12px rgba(0,0,0,0.18), inset 0 0 0 1.5px rgba(255,255,255,0.62);
+
+    img{
+        width: 15px;
+        height: 15px;
+    }
+}
+.libernote-touch-note-pin:active .libernote-touch-note-pin-visual,
+.libernote-touch-note-pin-active .libernote-touch-note-pin-visual{
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 rgba(0,0,0,0.82), 0 4px 12px rgba(0,0,0,0.18), inset 0 0 0 2px rgba(255,255,255,0.62);
+}
+.libernote-touch-note-preview{
+    position: fixed;
+    z-index: 5;
+    left: max(12px, env(safe-area-inset-left));
+    right: max(76px, calc(64px + env(safe-area-inset-right)));
+    bottom: max(14px, env(safe-area-inset-bottom));
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    min-height: min(220px, 36vh);
+    max-height: min(340px, 42vh);
+    padding: 10px 14px 12px;
+    overflow: hidden;
+    border: 2px solid rgba(0,0,0,0.82);
+    border-radius: 16px;
+    background: rgba(255,255,255,0.94);
+    box-shadow: 0 4px 0 rgba(0,0,0,0.82), 0 16px 36px rgba(0,0,0,0.2);
+    backdrop-filter: blur(18px);
+    animation: 0.22s $overshoots-timing-function 0s 1 both jumpIn;
+
+    header{
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        align-items: center;
+        min-height: 32px;
+        gap: 8px;
+    }
+}
+.libernote-touch-note-preview-handle{
+    width: 38px;
+    height: 4px;
+    margin: 0 auto 4px;
+    border-radius: 999px;
+    background: rgba(0,0,0,0.24);
+}
+.libernote-touch-note-preview-color{
+    width: 12px;
+    height: 12px;
+    border: 1.5px solid rgba(0,0,0,0.76);
+    border-radius: 50%;
+}
+.libernote-touch-note-preview-close{
+    grid-column: 3;
+    justify-self: end;
+    min-width: 36px;
+    min-height: 32px;
+    padding: 0;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    color: rgba(0,0,0,0.62);
+    font-size: 26px;
+    font-weight: 300;
+    line-height: 1;
+    touch-action: manipulation;
+}
+.libernote-touch-note-preview-content{
+    flex: 1;
+    max-height: min(190px, 23vh);
+    padding: 8px 2px 12px;
+    overflow: auto;
+    color: #111;
+    font-size: 16px;
+    line-height: 1.55;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.libernote-touch-note-preview-edit{
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(100% + 28px);
+    min-height: 48px;
+    gap: 7px;
+    border: 0;
+    border-top: 1px solid rgba(0,0,0,0.18);
+    border-radius: 0;
+    background: rgba(255,255,255,0.72);
+    color: #111;
+    font-size: 14px;
+    font-weight: 500;
+    transform: translate(-14px, 12px);
+    touch-action: manipulation;
+
+    img{
+        width: 18px;
+        height: 18px;
+    }
+}
+.libernote-touch-note-preview-edit:active{
+    transform: translate(-14px, 13px);
+    background: rgba(0,0,0,0.04);
 }
 .libernote-touch-color{
     display: block;

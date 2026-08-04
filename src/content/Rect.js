@@ -57,7 +57,6 @@ function isDark(element){
     }
     if(rgba.a === 0) return false;
     let L = 0.3*rgba.r + 0.59*rgba.g + 0.11*rgba.b;
-    // console.log(rgba, L)
     return L > 127.5 ? false : true;
 }
 // pointPosition: 指针位置，用来渲染radialGradient渐变填充
@@ -70,7 +69,6 @@ function Rect({element,className,opacity,translate, pointPosition}) {
     if(element == null) return;
     const staticWithElement = useMemo(()=>{
         let shape = element.getBoundingClientRect();
-        // console.log('recount!')
         return {
             shape: shape,
             min: Math.min(shape.width,shape.height),

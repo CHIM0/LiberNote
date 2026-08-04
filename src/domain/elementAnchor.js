@@ -153,6 +153,7 @@ function currentPage(locationRef) {
     if (!locationRef) return null;
     return {
         origin: locationRef.origin ?? '',
+        pathname: locationRef.pathname ?? '',
         route: `${locationRef.pathname ?? ''}${locationRef.search ?? ''}${locationRef.hash ?? ''}`,
     };
 }
@@ -300,7 +301,9 @@ function hasUniqueIdentity(anchor, element, documentRef) {
 function pageMatches(anchor, documentRef) {
     if (!anchor.page) return true;
     const page = currentPage(documentRef.defaultView?.location);
-    return anchor.page.origin === page?.origin && anchor.page.route === page?.route;
+    const anchorPathname = anchor.page.pathname
+        ?? String(anchor.page.route ?? '').split(/[?#]/, 1)[0];
+    return anchor.page.origin === page?.origin && anchorPathname === page?.pathname;
 }
 
 function minimumScore(anchor) {

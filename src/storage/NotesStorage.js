@@ -2,6 +2,23 @@ import {get, set, remove, getAll, replaceAll} from "../chrome/storage";
 import getCssSelector from "../content/cssGetter";
 import {validateBackup} from './backup';
 
+async function readIndexedNotes(pageKey) {
+    const page = await get(pageKey);
+    const noteList = page?.notelist ?? [];
+    const indexedNotes = await Promise.all(noteList.map(async noteid => ({
+        noteid,
+        note:await get(noteid),
+    })));
+    const validEntries = indexedNotes.filter(entry => entry.note);
+    if(validEntries.length !== noteList.length){
+        await set(pageKey, {
+            ...page,
+            notelist:validEntries.map(entry => entry.noteid),
+        });
+    }
+    return validEntries.map(entry => entry.note);
+}
+
 // This module owns the legacy Chrome storage schema. Callers use NotesStorage
 // instead of depending on host/path/note index keys directly.
 const NotesStorage = {
@@ -155,14 +172,7 @@ const NotesStorage = {
     async getCurPageNotes(){
         let hostname = window.location.hostname;
         let pathname = window.location.pathname;
-        let temp = await get(hostname+pathname);
-        let noteList = temp?.notelist ? temp.notelist : [];
-        let notes = [];
-        for(let i=0;i<noteList.length;i++){
-            let note = await get(noteList[i]);
-            notes.push(note);
-        }
-        return notes;
+        return readIndexedNotes(hostname+pathname);
     },
     async getCurSiteNotes(){
         let hostname = window.location.hostname;
@@ -170,12 +180,7 @@ const NotesStorage = {
         let pathnamelist = temp?.pathnamelist ?? [];
         let notes = [];
         for(let i=0;i<pathnamelist.length;i++){
-            let page = await get(hostname+pathnamelist[i]);
-            let notelist = page?.notelist ?? [];
-            for(let j=0;j<notelist.length;j++){
-                let note = await get(notelist[j]);
-                notes.push(note);
-            }
+            notes.push(...await readIndexedNotes(hostname+pathnamelist[i]));
         }
         return notes;
     },

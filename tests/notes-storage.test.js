@@ -55,6 +55,16 @@ describe('NotesStorage interface', () => {
         ]);
     });
 
+    it('repairs dangling page indexes while returning the remaining notes', async () => {
+        items['example.com/article'] = {notelist: ['deleted-note', 'note-1']};
+        items['note-1'] = {noteid: 'note-1', type: 'element'};
+
+        await expect(NotesStorage.getCurPageNotes()).resolves.toEqual([
+            {noteid: 'note-1', type: 'element'},
+        ]);
+        expect(items['example.com/article']).toEqual({notelist: ['note-1']});
+    });
+
     it('validates an import before replacing existing data', async () => {
         items.existing = {noteid: 'existing'};
 

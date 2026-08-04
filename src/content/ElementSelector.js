@@ -8,6 +8,7 @@ import eventBus from './eventBus';
 import {isInside} from "./utils"
 function ElementSelector() {
     const [isOpen, setIsOpen] = useState(false);
+    const [isTouchSelecting, setIsTouchSelecting] = useState(false);
     const [textSelected, setTextSelected] = useState(false);
     const [curSelected, setCurSelected] = useState(null);
     const [classes, setClasses] = useState("");
@@ -46,6 +47,7 @@ function ElementSelector() {
         // });
         // 重置选中元素
         setCurSelected(null);
+        setIsTouchSelecting(false);
         cur = null;
         // 重置辅助变量
         isWheeling = false;
@@ -54,7 +56,6 @@ function ElementSelector() {
     function addWheelHandler() {
         function scrollend() {
             restart();
-            console.log('鼠标滚动结束时 restart')
         }
         function wheelHandler(e) {
             // 判断向上滚动还是向下滚动 并赋予合适的退出动画
@@ -96,13 +97,11 @@ function ElementSelector() {
             if(cur == null){
                 setClasses("slideIn");
                 changeCurSelector(e.target)
-                console.log('鼠标移入时某个元素时 changeCurSelector')
                 return;
             }
             // 若当前有选中内容，且此内容不在当前元素内部只设置下一个要选中的元素，不立即渲染，等候鼠标移出maxshape
             if(isInside(cur, e.target) && cur != e.target && textSelected == false){
                 changeCurSelector(e.target)
-                console.log('鼠标移入当前元素的包含元素时 changeCurSelector')
             }else{
                 next = e.target;
             }
@@ -131,13 +130,11 @@ function ElementSelector() {
             // 若当前没有选中元素则选中当前鼠标所在元素
             if(cur == null){
                 setClasses("slideIn");
-                console.log('鼠标移动态⬇️')
                 mouseOverHandler(e);
                 return;
             }
             // 若有选中元素，且脏，开始计算一些基础数据
             if(dirty){
-                console.log('计算当前元素的基础数据!')
                 let rect = cur.getBoundingClientRect();
                 let curShape = {x: rect.left, y: rect.top, width: rect.width, height: rect.height};
                 let basic = Math.max(Math.min(curShape.width, curShape.height) / 8,15);
@@ -179,7 +176,6 @@ function ElementSelector() {
                         if(cur instanceof Range) changeCurSelector(cur.startContainer.parentElement);
                         else if(cur instanceof Element) changeCurSelector(cur.parentElement);
                     }
-                    console.log('鼠标移出某个元素时 changeCurSelector')
                     eventBus.emit('clearTextRects');
                     if(textSelected == true){
                         setTextSelected(false);
@@ -198,7 +194,6 @@ function ElementSelector() {
             setIsOpen(state);
             if(state === false){
                 restart();
-                console.log('元素选择器关闭时 restart')
             }
         };
         const changeRectHandler = ({rect})=>{
@@ -207,10 +202,10 @@ function ElementSelector() {
             setTextSelected(true);
             // restart();
             // 让mouseOverHandler
-            console.log('textSelector改变时候 重新渲染rect')
         };
         const touchSelectionHandler = ({element, pointPosition: pointer}) => {
             if (!(element instanceof Element)) return;
+            setIsTouchSelecting(true);
             setClasses('slideIn');
             setTextSelected(false);
             setPointPosition(pointer);
@@ -241,12 +236,12 @@ function ElementSelector() {
         eventBus.addListener('switchElementSelector', switchHandler);
         eventBus.addListener('changeRect', changeRectHandler);
         eventBus.addListener('touch-selection-change', touchSelectionHandler);
-        eventBus.addListener('touch-selection-cancel', restart);
+        eventBus.addListener('touch-selection-finish', restart);
         return () => {
             eventBus.removeListener('switchElementSelector', switchHandler);
             eventBus.removeListener('changeRect', changeRectHandler);
             eventBus.removeListener('touch-selection-change', touchSelectionHandler);
-            eventBus.removeListener('touch-selection-cancel', restart);
+            eventBus.removeListener('touch-selection-finish', restart);
         };
     },[])
     useEffect(() => {
@@ -263,7 +258,7 @@ function ElementSelector() {
     }, [isOpen, textSelected])
     return ( <>
         <Rect className = {classes}
-            opacity = {isOpen ? 1 : 0}
+            opacity = {isOpen || isTouchSelecting ? 1 : 0}
             element = {curSelected}
             translate = {translate}
             pointPosition = {pointPosition}

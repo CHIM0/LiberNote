@@ -15,7 +15,6 @@ eventBus.emit('add-filter', {filter:
     }
 )
 function TextPoint({rangePoint}){
-    console.log(rangePoint)
     // 计算位置
     let height = rangePoint.getClientRects()[0].height*0.7;
     let width = height * 0.4;

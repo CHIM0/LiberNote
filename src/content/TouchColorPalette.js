@@ -1,7 +1,8 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {MARK_COLORS, selectableElementAtPoint} from './touch';
+import listIcon from '../static/img/list.png';
 
-function TouchColorPalette({disabled = false, onPreview, onComplete, onCancel}) {
+function TouchColorPalette({disabled = false, onPreview, onComplete, onCancel, onOpenNotebook}) {
     const activeDrag = useRef(null);
     const activeListeners = useRef(null);
     const callbacks = useRef({onPreview, onComplete, onCancel});
@@ -100,6 +101,16 @@ function TouchColorPalette({disabled = false, onPreview, onComplete, onCancel}) 
             data-testid="libernote-touch-palette"
             aria-label="拖动颜色到页面元素上创建笔记"
         >
+            <button
+                type="button"
+                className="libernote-touch-notebook-button"
+                aria-label="打开笔记列表"
+                onPointerDown={event => event.stopPropagation()}
+                onClick={onOpenNotebook}
+            >
+                <img src={listIcon} alt="" />
+            </button>
+            <span className="libernote-touch-palette-divider" aria-hidden="true" />
             {MARK_COLORS.map(color => (
                 <button
                     type="button"
