@@ -33,6 +33,11 @@ const CAPTURED_STYLE_PROPERTIES = [
     'stroke-linejoin', 'stroke-dasharray', 'paint-order', 'shape-rendering',
     'content', 'quotes', 'counter-increment', 'counter-reset',
 ];
+const CAPTURED_ANIMATION_STYLE_PROPERTIES = [
+    'animation-name', 'animation-duration', 'animation-delay', 'animation-iteration-count',
+    'animation-direction', 'animation-fill-mode', 'animation-play-state', 'animation-timing-function',
+    'animation-composition', 'animation-timeline', 'animation-range', 'animation-range-start', 'animation-range-end',
+];
 const INTERACTION_PSEUDO_PATTERN = /:(hover|active|focus-visible|focus-within|focus|checked|target|enabled|disabled|indeterminate|valid|invalid)\b/;
 const INTERACTION_PSEUDO_GLOBAL_PATTERN = /:(hover|active|focus-visible|focus-within|focus|checked|target|enabled|disabled|indeterminate|valid|invalid)\b/g;
 
@@ -64,11 +69,17 @@ function copyRuntimeState(source, clone) {
     }
 }
 
-function serializeComputedStyle(computed) {
+function serializeComputedStyle(computed, includeAnimation = false) {
     const declarations = [];
     for (const property of CAPTURED_STYLE_PROPERTIES) {
         const value = computed.getPropertyValue(property);
         if (value) declarations.push(`${property}:${value}`);
+    }
+    if (includeAnimation) {
+        for (const property of CAPTURED_ANIMATION_STYLE_PROPERTIES) {
+            const value = computed.getPropertyValue(property);
+            if (value) declarations.push(`${property}:${value}`);
+        }
     }
     for (let index = 0; index < computed.length; index++) {
         const property = computed[index];
@@ -77,8 +88,15 @@ function serializeComputedStyle(computed) {
     return declarations.join(';');
 }
 
-function copyComputedStyle(source, clone, windowRef) {
-    clone.setAttribute('style', serializeComputedStyle(windowRef.getComputedStyle(source)));
+function copyComputedStyle(clone, computed, includeAnimation) {
+    clone.setAttribute('style', serializeComputedStyle(computed, includeAnimation));
+}
+
+function animationNames(value) {
+    return String(value ?? '')
+        .split(',')
+        .map(name => name.trim().replace(/^['"]|['"]$/g, ''))
+        .filter(name => name && name !== 'none');
 }
 
 function capturePseudoStyles(source, clone, windowRef, index) {
@@ -257,11 +275,11 @@ function collectInteractionRules(rules, root, referencedKeyframes) {
     return captured.join('');
 }
 
-function captureInteractionAnimationCss(root) {
+function captureInteractionAnimationCss(root, activeAnimationNames = new Set()) {
     const styleSheets = documentStyleSheets(root.ownerDocument);
     const keyframes = new Map();
     for (const styleSheet of styleSheets) collectKeyframes(readableRules(styleSheet), keyframes);
-    const referencedKeyframes = new Set();
+    const referencedKeyframes = new Set(activeAnimationNames);
     const interactionRules = styleSheets
         .map(styleSheet => collectInteractionRules(readableRules(styleSheet), root, referencedKeyframes))
         .join('');
@@ -324,14 +342,22 @@ function captureDomSnapshot(element, {maxNodes = MAX_SNAPSHOT_NODES} = {}) {
     const clones = [clone, ...clone.querySelectorAll('*')];
     const pseudoRules = [];
     const animationRules = [];
+    const activeAnimationNames = new Set();
     for (let index = 0; index < sources.length; index++) {
         copyRuntimeState(sources[index], clones[index]);
-        copyComputedStyle(sources[index], clones[index], windowRef);
+        const computed = windowRef.getComputedStyle(sources[index]);
+        const computedAnimationNames = animationNames(computed.getPropertyValue('animation-name'));
+        const capturedAnimationRules = captureAnimationStyles(sources[index], clones[index], index);
+        const requiresComputedAnimationFallback = computedAnimationNames.length > 0 && capturedAnimationRules.length === 0;
+        copyComputedStyle(clones[index], computed, requiresComputedAnimationFallback);
+        if (requiresComputedAnimationFallback) {
+            for (const name of computedAnimationNames) activeAnimationNames.add(name);
+        }
         pseudoRules.push(...capturePseudoStyles(sources[index], clones[index], windowRef, index));
-        animationRules.push(...captureAnimationStyles(sources[index], clones[index], index));
+        animationRules.push(...capturedAnimationRules);
     }
     const baseUrl = documentRef.location?.href ?? windowRef.location?.href ?? '';
-    const interactionCss = captureInteractionAnimationCss(element);
+    const interactionCss = captureInteractionAnimationCss(element, activeAnimationNames);
     sanitizeClone(clone, baseUrl);
     const html = clone.outerHTML;
     if (html.length > MAX_SNAPSHOT_HTML_LENGTH) return null;

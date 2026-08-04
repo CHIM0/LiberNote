@@ -96,6 +96,41 @@ describe('DOM snapshot module', () => {
         expect(source).toContain(snapshot.interactionCss);
     });
 
+    it('captures each descendant CSS animation when getAnimations is unavailable', () => {
+        document.head.innerHTML = `<style>
+            @keyframes child-slide { from { transform: translateX(0); } to { transform: translateX(24px); } }
+            @keyframes nested-pulse { from { opacity: .2; } to { opacity: 1; } }
+            .child {
+                animation-name: child-slide;
+                animation-duration: 2s;
+                animation-timing-function: linear;
+                animation-iteration-count: infinite;
+            }
+            .nested {
+                animation-name: nested-pulse;
+                animation-duration: 3s;
+                animation-timing-function: ease-in-out;
+                animation-iteration-count: infinite;
+                animation-direction: alternate;
+            }
+        </style>`;
+        document.body.innerHTML = `
+            <article class="card">
+                <span class="child">First animation</span>
+                <section><strong class="nested">Nested animation</strong></section>
+            </article>
+        `;
+
+        const snapshot = captureDomSnapshot(document.querySelector('.card'));
+        const source = createSnapshotDocument(snapshot);
+
+        expect(snapshot.html).toContain('animation-name:child-slide');
+        expect(snapshot.html).toContain('animation-name:nested-pulse');
+        expect(snapshot.interactionCss).toContain('@keyframes child-slide');
+        expect(snapshot.interactionCss).toContain('@keyframes nested-pulse');
+        expect(source).toContain(snapshot.interactionCss);
+    });
+
     it('returns null so callers can fall back to a screenshot when a subtree is too large', () => {
         document.body.innerHTML = '<div id="large"><i></i><i></i></div>';
         expect(captureDomSnapshot(document.querySelector('#large'), {maxNodes: 2})).toBeNull();
