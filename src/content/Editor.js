@@ -1,4 +1,5 @@
 import React,{useEffect, useState, useRef} from 'react';
+import {flushSync} from 'react-dom';
 import eventBus from './eventBus';
 import "./editor-style.scss";
 import SwitchButton from './switchButton';
@@ -16,15 +17,18 @@ import note from "../static/img/note.png"
 import trashcan from "../static/img/trashcan.png"
 import edit from "../static/img/edit.png"
 import { nanoid } from 'nanoid';
+import TouchColorPalette from './TouchColorPalette';
+import {isTouchInput, MARK_COLORS} from './touch';
     // 创建文本选择框
 function Editor({rects}) {
+    const [touchMode, setTouchMode] = useState(() => isTouchInput());
     const [origin, setOrigin] = useState(window.location.hostname+window.location.pathname);
     const [stickers, setStickers] = useState({});
     const [observer, setObserver] = useState(null);
     const textArea = useRef(null);
     const [curComment, setCurComment] = useState('');
     const [eleClick, setEleClick] = useState(false);
-    const [isopen,setIsopen] = useState(false);
+    const [isopen,setIsopen] = useState(() => isTouchInput());
     const [curSelectedElement, setCurSelectedElement] = useState(null);
     const [curSelectedNoteid, setCurSelectedNoteid] = useState(null);
     // 触发区域
@@ -53,14 +57,17 @@ function Editor({rects}) {
     function switchElementSelector(state){
         if(isopen)eventBus.emit('switchElementSelector',{state});
     }
-    function clickEventHandler(){
+    function currentSticker(){
+        return stickers[window.location.hostname+window.location.pathname];
+    }
+    function clickEventHandler(stylename = 'blue'){
         // event.preventDefault();
         let noteid;
         if(curSelectedElement){
             // 如果是Range对象
             if(curSelectedElement instanceof Range){
                 console.log('Range note!')
-                noteid = stickers[window.location.hostname+window.location.pathname].stickRange(curSelectedElement, 'default');
+                noteid = currentSticker().stickRange(curSelectedElement, 'default');
                 // 更新交互区域
                 setTriggerRanges([...triggerRanges, {range:curSelectedElement, noteid:noteid}]);
                 // 删除当前选中
@@ -69,10 +76,11 @@ function Editor({rects}) {
             // 如果是元素对象
             if(curSelectedElement instanceof Element){
                 console.log('Element note!')
-                noteid = stickers[window.location.hostname+window.location.pathname].stickElement(curSelectedElement, 'blue');
+                noteid = currentSticker().stickElement(curSelectedElement, stylename);
             }
             setIsSticked(true);
             setCurSelectedNoteid(noteid)
+            setIsTextEditorOpen(false);
         }
         // saveElementAsPic(curSelectedElement);
     }
@@ -90,6 +98,7 @@ function Editor({rects}) {
                 stickers[window.location.hostname+window.location.pathname].removeElement(curSelectedElement);
             }
             setIsSticked(false);
+            setIsTextEditorOpen(false);
         }
     }
     useEffect(()=>{
@@ -117,9 +126,21 @@ function Editor({rects}) {
         setCurComment('');
         setIsSticked(false);
     },[isopen])
-    useEffect(()=>{
-        setIsTextEditorOpen(false);
-    }, [isSticked])
+    useEffect(() => {
+        const primaryPointer = window.matchMedia?.('(pointer: coarse)');
+        const anyPointer = window.matchMedia?.('(any-pointer: coarse)');
+        const updateTouchMode = () => {
+            const enabled = isTouchInput();
+            setTouchMode(enabled);
+            if(enabled) setIsopen(true);
+        };
+        primaryPointer?.addEventListener?.('change', updateTouchMode);
+        anyPointer?.addEventListener?.('change', updateTouchMode);
+        return () => {
+            primaryPointer?.removeEventListener?.('change', updateTouchMode);
+            anyPointer?.removeEventListener?.('change', updateTouchMode);
+        };
+    }, []);
     // 防抖
     let setid;
     function resizeEventHandler(event){
@@ -183,7 +204,9 @@ function Editor({rects}) {
         eventBus.addListener('selected-change', ({element})=>{
             setCurSelectedElement(element);
             setIsTextEditorOpen(false);
-            let {noteid,comment} = stickers[window.location.hostname+window.location.pathname].checksticker(element);
+            const sticker = currentSticker();
+            if(!sticker) return;
+            let {noteid,comment} = sticker.checksticker(element);
             setIsSticked(noteid?true:false);
             if(noteid)setCurSelectedNoteid(noteid);
             if(comment){
@@ -271,6 +294,44 @@ function Editor({rects}) {
             stickers[window.location.hostname+window.location.pathname].refreshElement(curSelectedElement, curSelectedNoteid, {stylename:color});
         }
     }
+    function previewTouchSelection(element, pointPosition){
+        eventBus.emit('touch-selection-change',{element, pointPosition});
+    }
+    function completeTouchSelection(element, color){
+        const sticker = currentSticker();
+        if(!sticker) return;
+
+        const existing = sticker.checksticker(element) ?? {};
+        let noteid = existing.noteid;
+        if(noteid){
+            sticker.refreshElement(element, noteid, {stylename: color});
+        }else{
+            noteid = sticker.stickElement(element, color);
+        }
+
+        flushSync(() => {
+            setCurSelectedElement(element);
+            setCurSelectedNoteid(noteid);
+            setCurComment(existing.comment ?? '');
+            setIsSticked(true);
+            setIsTextEditorOpen(true);
+        });
+        if(textArea.current){
+            textArea.current.innerHTML = existing.comment ?? '';
+            textArea.current.focus({preventScroll: true});
+        }
+    }
+    function cancelTouchSelection(){
+        eventBus.emit('touch-selection-cancel');
+    }
+    function colorPointerDown(event){
+        event.currentTarget.className = 'libernote-color-button-active';
+    }
+    function colorPointerUp(event, color){
+        event.preventDefault();
+        onColorSelector(color);
+        event.currentTarget.className = 'libernote-color-button';
+    }
     var inputFlag = true;
     function compositionEndHandler(){
         inputFlag = true;
@@ -280,19 +341,24 @@ function Editor({rects}) {
     }
     // textArea隔离
     // const [lock,setLock] = useState(false);
+    const saveCurrentComment = ()=>{
+        if(!textArea.current || !curSelectedNoteid) return;
+        const sticker = currentSticker();
+        if(!sticker) return;
+        const value = textArea.current.innerHTML;
+        if(curSelectedElement instanceof Range){
+            sticker.changeRangeComment(curSelectedElement, curSelectedNoteid, value);
+        }else if(curSelectedElement instanceof Element){
+            sticker.changeElementComment(curSelectedElement, curSelectedNoteid, value);
+        }
+        setCurComment(value);
+    }
     const keydownHandler = (e)=>{
         if(inputFlag){
             if (e.code === 'Enter') {
                 console.log('结束编辑')
+                saveCurrentComment();
                 textArea.current.blur()
-                let value = textArea.current.innerHTML;
-                // 保存笔记
-                if(curSelectedElement instanceof Range){
-                    stickers[window.location.hostname+window.location.pathname].changeRangeComment(curSelectedElement, curSelectedNoteid, value);
-                }else if(curSelectedElement instanceof Element){
-                    console.log('保存element笔记')
-                    stickers[window.location.hostname+window.location.pathname].changeElementComment(curSelectedElement, curSelectedNoteid, value);
-                }
                 e.preventDefault();
             }
         }
@@ -331,45 +397,48 @@ function Editor({rects}) {
         {/* 悬浮按钮 */}
         {
             curSelectedElement?
-            <div className="libernote-editor-buttons" style={{
+            <div className={`libernote-editor-buttons${touchMode ? ' libernote-editor-buttons-touch' : ''}`} style={touchMode ? undefined : {
                     left:isSticked?curSelectedElement.getBoundingClientRect().left+curSelectedElement.getBoundingClientRect().width - 230:curSelectedElement.getBoundingClientRect().left+curSelectedElement.getBoundingClientRect().width - 50,
                     top:curSelectedElement.getBoundingClientRect().top+curSelectedElement.getBoundingClientRect().height-3,
             }} onMouseOver={stopPropagation} onMouseMove={stopPropagation}>
                     <>
                         {isTextEditorOpen?
                             (<div className='text-area-container jumpIn'>
-                                <div className='textArea' contentEditable ref={textArea} onKeyDown={keydownHandler} onMouseOver={stopPropagation} onMouseMove={stopPropagation} onCompositionStart={compositionStartHandler} onCompositionEnd={compositionEndHandler}></div>
+                                <div className='textArea' contentEditable ref={textArea} role="textbox" aria-label="笔记内容" onKeyDown={keydownHandler} onBlur={saveCurrentComment} onMouseOver={stopPropagation} onMouseMove={stopPropagation} onCompositionStart={compositionStartHandler} onCompositionEnd={compositionEndHandler}></div>
                             </div>):null
                         }
                         {isSticked &&<>
-                                <Button handler={clickdeleteHandler} >
+                                <Button handler={clickdeleteHandler} ariaLabel="删除笔记">
                                     <img className="libernote-button-img" src={trashcan} alt=""/>
                                 </Button>
-                                <Button handler={clickEditHandler}>
+                                <Button handler={clickEditHandler} ariaLabel="编辑笔记">
                                     <img className="libernote-button-img" src={edit} alt=""/>
                                 </Button>
-                                <div className='libernote-color-selector'>
-                                    <div className='libernote-color-button' onMouseDown={(e)=>{e.target.className="libernote-color-button-active"}} onMouseUp={(e)=>{onColorSelector('default');e.target.className="libernote-color-button"}} style={{backgroundColor:'rgba(255,171,171,0.25)'}}></div>
-                                    <div className='libernote-color-button' onMouseDown={(e)=>{e.target.className="libernote-color-button-active"}} onMouseUp={(e)=>{onColorSelector('blue');e.target.className="libernote-color-button"}} style={{backgroundColor:'rgba(111,125,255,0.25)'}}></div>
-                                    <div className='libernote-color-button' onMouseDown={(e)=>{e.target.className="libernote-color-button-active"}} onMouseUp={(e)=>{onColorSelector('yellow');e.target.className="libernote-color-button"}} style={{backgroundColor:'rgba(245,245,87,0.25)'}}></div>
-                                    <div className='libernote-color-button' onMouseDown={(e)=>{e.target.className="libernote-color-button-active"}} onMouseUp={(e)=>{onColorSelector('green');e.target.className="libernote-color-button"}} style={{backgroundColor:'rgba(115,237,96,0.25)'}}></div>
+                                <div className='libernote-color-selector' aria-label="切换标记颜色">
+                                    {MARK_COLORS.map(color => <button type="button" aria-label={color.label} key={color.name} className='libernote-color-button' onPointerDown={colorPointerDown} onPointerUp={(event)=>colorPointerUp(event, color.name)} style={{backgroundColor:color.value}} />)}
                                 </div>
                             </>
                         }
                         {
-                            !isSticked && <Button handler={clickEventHandler}>
+                            !isSticked && <Button handler={clickEventHandler} ariaLabel="创建笔记">
                                 <img className="libernote-button-img" src={note} alt=""/>
                             </Button>
                         }
                     </>
             </div> : null
         }
+        {touchMode && <TouchColorPalette
+            disabled={!currentSticker()}
+            onPreview={previewTouchSelection}
+            onComplete={completeTouchSelection}
+            onCancel={cancelTouchSelection}
+        />}
         {/* 全局状态栏 */}
-        <div className={`libernote-editor`} onClick={stopPropagation} onMouseOver={stopPropagation} onMouseMove={stopPropagation} onMouseEnter={onMouseLeaveHandler} onMouseLeave={onMouseEnterHandler}>
+        {!touchMode && <div className={`libernote-editor`} onClick={stopPropagation} onMouseOver={stopPropagation} onMouseMove={stopPropagation} onMouseEnter={onMouseLeaveHandler} onMouseLeave={onMouseEnterHandler}>
             <div className={`libernote-editor-main libernote-editor-close`}>
             </div>
             <div className='libernote-editor-bottom-middle'>
-                <Button handler={openMainpage}>
+                <Button handler={openMainpage} ariaLabel="打开笔记列表">
                     <img  className="libernote-button-img"  src={list} alt=""/>
                 </Button>
                 {/* <SwitchButton triggerKey={'r'} handler={()=>{}} switcher={(res)=>{setIsRead}}>
@@ -379,7 +448,7 @@ function Editor({rects}) {
                     <img className="libernote-button-img"  src={shutdown} alt=""/>
                 </SwitchButton>
             </div>
-        </div>
+        </div>}
     </>)
 }
 export default Editor;

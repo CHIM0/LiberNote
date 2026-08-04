@@ -39,6 +39,68 @@ $overshoots-timing-function: cubic-bezier(0.175, 0.885, 0.32, 1.10);
         margin-left: 5px;
     }
 }
+.libernote-editor-buttons-touch{
+    left: max(12px, env(safe-area-inset-left));
+    right: max(78px, calc(66px + env(safe-area-inset-right)));
+    bottom: max(14px, env(safe-area-inset-bottom));
+    top: auto;
+    justify-content: flex-start;
+    z-index: 2;
+
+    .text-area-container{
+        position: fixed;
+        left: max(12px, env(safe-area-inset-left));
+        right: max(76px, calc(64px + env(safe-area-inset-right)));
+        bottom: max(66px, calc(54px + env(safe-area-inset-bottom)));
+        top: auto;
+        width: auto;
+        height: min(200px, 34vh);
+    }
+}
+.libernote-touch-palette{
+    position: fixed;
+    right: max(16px, env(safe-area-inset-right));
+    bottom: max(18px, env(safe-area-inset-bottom));
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 10px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.86);
+    box-shadow: 0 4px 18px rgba(0,0,0,0.2), 0 0 0 1px rgba(0,0,0,0.18);
+    backdrop-filter: blur(14px);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+.libernote-touch-palette-disabled{
+    opacity: 0.45;
+}
+.libernote-touch-color,
+.libernote-touch-color-dragging{
+    box-sizing: border-box;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 2px solid rgba(0,0,0,0.72);
+    border-radius: 50%;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.24), inset 0 0 0 2px rgba(255,255,255,0.64);
+}
+.libernote-touch-color{
+    display: block;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+}
+.libernote-touch-color:disabled{
+    cursor: wait;
+}
+.libernote-touch-color-dragging{
+    position: fixed;
+    z-index: 4;
+    pointer-events: none;
+    background: var(--libernote-drag-color);
+    transform: translate(-50%, -50%) scale(1.16);
+}
 .libernote-editor-open{
     width: 30rem;
     height: calc(8rem + 55px);
@@ -134,6 +196,7 @@ img.libernote-button-img{
         transform: translateY(0px);
         position: relative;
         box-shadow: 0px 1px 0px black;
+        touch-action: manipulation;
     }
     .libernote-color-button-active{
         display: inline-block;

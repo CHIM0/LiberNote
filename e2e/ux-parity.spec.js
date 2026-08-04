@@ -110,6 +110,107 @@ test('preserves the original two-layer element-selection UX', async () => {
   await expect(interactLayer.locator('.libernote-editor-buttons')).toBeAttached();
 });
 
+test('creates and focuses a colored element note by dragging the touch palette', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
+  const page = await context.newPage();
+  await page.setViewportSize({width: 390, height: 844});
+  const devtools = await context.newCDPSession(page);
+  await devtools.send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 5});
+  await page.goto(baseUrl);
+
+  const interactLayer = page.locator('#libernote-interact-layer');
+  const palette = interactLayer.locator('[data-testid="libernote-touch-palette"]');
+  await expect(palette).toBeVisible();
+  await expect(palette.locator('.libernote-touch-color')).toHaveCount(4);
+  await expect(interactLayer.locator('.libernote-editor')).toHaveCount(0);
+
+  const green = palette.locator('[data-color="green"]');
+  await expect(green).toBeEnabled();
+  const targetBox = await page.locator('#title').boundingBox();
+  expect(targetBox).not.toBeNull();
+  const targetPoint = {
+    x: targetBox.x + targetBox.width / 2,
+    y: targetBox.y + targetBox.height / 2,
+  };
+
+  await green.evaluate(dot => {
+    const rect = dot.getBoundingClientRect();
+    dot.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 17,
+      pointerType: 'touch',
+      isPrimary: true,
+      buttons: 1,
+      clientX: rect.left + rect.width / 2,
+      clientY: rect.top + rect.height / 2,
+    }));
+  });
+  await page.evaluate(point => {
+    window.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 17,
+      pointerType: 'touch',
+      isPrimary: true,
+      buttons: 1,
+      clientX: point.x,
+      clientY: point.y,
+    }));
+  }, targetPoint);
+
+  const selectionRect = page.locator('#libernote-paint-layer .selected-rect');
+  await expect(selectionRect).toHaveAttribute('opacity', '1');
+  await expect(selectionRect).toHaveClass(/slideIn/);
+  await expect(interactLayer.locator('.libernote-touch-color-dragging')).toBeVisible();
+  await expect(interactLayer.locator('.libernote-editor-buttons')).toHaveCount(0);
+
+  await page.evaluate(point => {
+    window.dispatchEvent(new PointerEvent('pointerup', {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 17,
+      pointerType: 'touch',
+      isPrimary: true,
+      clientX: point.x,
+      clientY: point.y,
+    }));
+  }, targetPoint);
+
+  const mobileEditor = interactLayer.locator('.libernote-editor-buttons-touch');
+  await expect(mobileEditor).toBeVisible();
+  await expect(mobileEditor.locator('.libernote-button')).toHaveCount(2);
+  await expect(mobileEditor.locator('.libernote-color-button')).toHaveCount(4);
+  const textEditor = mobileEditor.getByRole('textbox', {name: '笔记内容'});
+  await expect(textEditor).toBeVisible();
+  await expect(textEditor).toBeFocused();
+
+  await expect.poll(async () => {
+    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
+    return Object.values(items).find(value => value?.type === 'element' && value?.anchor?.id === 'title')?.style;
+  }).toBe('green');
+
+  await textEditor.fill('触屏笔记');
+  await textEditor.press('Enter');
+  await expect.poll(async () => {
+    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
+    return Object.values(items).find(value => value?.type === 'element' && value?.anchor?.id === 'title')?.comment;
+  }).toBe('触屏笔记');
+
+  await mobileEditor.locator('.libernote-color-button[aria-label="蓝色"]').click();
+  await expect.poll(async () => {
+    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
+    return Object.values(items).find(value => value?.type === 'element' && value?.anchor?.id === 'title')?.style;
+  }).toBe('blue');
+
+  await mobileEditor.getByRole('button', {name: '删除笔记'}).click();
+  await expect.poll(async () => {
+    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
+    return Object.values(items).some(value => value?.type === 'element' && value?.anchor?.id === 'title');
+  }).toBe(false);
+});
+
 test('restores a dynamic SPA element and uses DOM as the notebook primary representation', async () => {
   const page = await context.newPage();
   await page.goto(baseUrl);

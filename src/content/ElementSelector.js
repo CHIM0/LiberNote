@@ -78,7 +78,7 @@ function ElementSelector() {
         }
     }
     // 改变选中元素，同时保证图像能被渲染出来，并发送通知
-    let changeCurSelector = (element)=>{
+    let changeCurSelector = (element, {notify = true} = {})=>{
         dirty = true;
         setCurSelected(element);
         cur = element;
@@ -88,7 +88,7 @@ function ElementSelector() {
         renderID = undefined;
         next = null;
         // 发送通知
-        eventBus.emit('selected-change',{element});
+        if(notify) eventBus.emit('selected-change',{element});
     }
     let addMouseOverHandler = () => {
         mouseOverHandler = (e) => {
@@ -194,21 +194,60 @@ function ElementSelector() {
         };
     }
     useEffect(()=>{
-        eventBus.addListener('switchElementSelector',({state})=>{
+        const switchHandler = ({state})=>{
             setIsOpen(state);
             if(state === false){
                 restart();
                 console.log('元素选择器关闭时 restart')
             }
-        });
-        eventBus.addListener('changeRect',({rect})=>{
+        };
+        const changeRectHandler = ({rect})=>{
             // 此时的rect是个range对象
             changeCurSelector(rect);
             setTextSelected(true);
             // restart();
             // 让mouseOverHandler
             console.log('textSelector改变时候 重新渲染rect')
-        })
+        };
+        const touchSelectionHandler = ({element, pointPosition: pointer}) => {
+            if (!(element instanceof Element)) return;
+            setClasses('slideIn');
+            setTextSelected(false);
+            setPointPosition(pointer);
+            if (cur !== element) changeCurSelector(element, {notify: false});
+
+            const rect = element.getBoundingClientRect();
+            const basic = Math.max(Math.min(rect.width, rect.height) / 8, 15);
+            const basics = {x: basic * 1.5, y: basic};
+            const maxShape = {
+                x: rect.left - basics.x,
+                y: rect.top - basics.y,
+                width: rect.width + basics.x * 2,
+                height: rect.height + basics.y * 2,
+            };
+            const limits = {
+                x: (maxShape.width - basics.x * 4) / maxShape.width / 2,
+                y: (maxShape.height - basics.y * 4) / maxShape.height / 2,
+            };
+            const ratio = {
+                x: (pointer.x - maxShape.x) / maxShape.width - 0.5,
+                y: (pointer.y - maxShape.y) / maxShape.height - 0.5,
+            };
+            setTranslate({
+                x: basics.x * countIt(ratio.x, limits.x),
+                y: basics.y * countIt(ratio.y, limits.y),
+            });
+        };
+        eventBus.addListener('switchElementSelector', switchHandler);
+        eventBus.addListener('changeRect', changeRectHandler);
+        eventBus.addListener('touch-selection-change', touchSelectionHandler);
+        eventBus.addListener('touch-selection-cancel', restart);
+        return () => {
+            eventBus.removeListener('switchElementSelector', switchHandler);
+            eventBus.removeListener('changeRect', changeRectHandler);
+            eventBus.removeListener('touch-selection-change', touchSelectionHandler);
+            eventBus.removeListener('touch-selection-cancel', restart);
+        };
     },[])
     useEffect(() => {
         if(!isOpen) return;
