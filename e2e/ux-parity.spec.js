@@ -57,9 +57,11 @@ function presentation(element) {
 }
 
 test.beforeAll(async () => {
-  server = createServer((_request, response) => {
+  server = createServer((request, response) => {
+    const requestUrl = new URL(request.url, 'http://fixture.local');
+    const resizingFixture = requestUrl.pathname === '/resizing';
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    response.end(`<!doctype html><html><body><main><h1 id="title">LiberNote fixture</h1><p id="copy">Selectable text</p><div id="dynamic-mount"><section class="original-shell"><article data-testid="dynamic-card" style="box-sizing:border-box;width:360px;padding:18px;border:2px solid rgb(20,30,40);background:rgb(245,248,255);font-family:Arial,sans-serif"><h2 style="margin:0 0 8px">Dynamic lesson</h2><p style="margin:0">This element can disappear and return.</p></article></section></div></main></body></html>`);
+    response.end(`<!doctype html><html><body><main><h1 id="title">LiberNote fixture</h1><p id="copy">Selectable text</p><div id="dynamic-mount"><section class="original-shell"><article data-testid="dynamic-card" style="box-sizing:border-box;width:360px;padding:18px;border:2px solid rgb(20,30,40);background:rgb(245,248,255);font-family:Arial,sans-serif"><h2 style="margin:0 0 8px">Dynamic lesson</h2><p style="margin:0">This element can disappear and return.</p></article></section></div><article data-testid="resizing-card" style="box-sizing:border-box;width:${resizingFixture ? 240 : 360}px;height:120px;padding:12px">Late layout card</article><article data-testid="interactive-card" style="box-sizing:border-box;width:360px;padding:18px"><details><summary>Show saved details</summary><p>Interactive snapshot content</p></details></article></main>${resizingFixture ? `<script>setTimeout(() => { document.querySelector('[data-testid="resizing-card"]').style.width = '360px'; }, 900);</script>` : ''}</body></html>`);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -185,4 +187,70 @@ test('restores a dynamic SPA element and uses DOM as the notebook primary repres
   }, elementNote);
   await notebook.reload();
   await expect(notebook.locator('.element-note-pic[data-screenshot-fallback="true"]')).toHaveCount(1);
+});
+
+test('keeps a restored element highlight aligned after late layout changes', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
+  const page = await context.newPage();
+  await page.goto(`${baseUrl}/resizing`);
+  const card = page.locator('[data-testid="resizing-card"]');
+  await expect.poll(() => card.evaluate(element => element.getBoundingClientRect().width)).toBe(360);
+
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+  await card.hover({position: {x: 4, y: 4}});
+  const createButton = page.locator('#libernote-interact-layer .libernote-editor-buttons > .libernote-button');
+  await expect(createButton).toHaveCount(1);
+  await createButton.hover();
+  await expect(createButton).toHaveClass(/libernote-button-normal-hover/);
+  await createButton.click();
+  await expect(page.locator('#libernote-interact-layer .libernote-color-selector')).toBeAttached();
+
+  let note;
+  await expect.poll(async () => {
+    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
+    note = Object.values(items).find(value => value?.type === 'element' && value.anchor?.attributes?.['data-testid'] === 'resizing-card');
+    return Boolean(note?.cssSelector);
+  }).toBe(true);
+
+  await page.reload();
+  await expect.poll(() => card.evaluate(element => element.getBoundingClientRect().width)).toBe(360);
+  await expect.poll(() => page.evaluate(() => {
+    const source = Array.from(document.head.querySelectorAll('style'))
+      .find(style => style.textContent.includes('data:image/svg+xml;utf8'))?.textContent ?? '';
+    return Number(source.match(/<svg[^>]*width='([^']+)'/)?.[1] ?? 0);
+  })).toBe(360);
+});
+
+test('preserves native DOM interaction inside the notebook snapshot', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+  await page.locator('[data-testid="interactive-card"]').hover({position: {x: 4, y: 4}});
+  const createButton = page.locator('#libernote-interact-layer .libernote-editor-buttons > .libernote-button');
+  await expect(createButton).toHaveCount(1);
+  await createButton.hover();
+  await expect(createButton).toHaveClass(/libernote-button-normal-hover/);
+  await createButton.click();
+  await expect(page.locator('#libernote-interact-layer .libernote-color-selector')).toBeAttached();
+
+  await expect.poll(async () => {
+    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
+    return Object.values(items).some(value => value?.domSnapshot?.html?.includes('Show saved details'));
+  }).toBe(true);
+
+  const notebook = await context.newPage();
+  await notebook.goto(`chrome-extension://${extensionId}/main.html`);
+  const snapshotDocument = notebook.locator('.element-note-dom iframe').contentFrame();
+  const details = snapshotDocument.locator('details');
+  await expect(details).not.toHaveAttribute('open', '');
+  await snapshotDocument.locator('summary').click({timeout: 2_000});
+  await expect(details).toHaveAttribute('open', '');
 });

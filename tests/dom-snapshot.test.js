@@ -29,7 +29,7 @@ describe('DOM snapshot module', () => {
         expect(snapshot.html).toContain('http://localhost:3000/cover.png');
     });
 
-    it('builds an inert isolated document and rejects malformed snapshots', () => {
+    it('builds an interactive isolated document and rejects malformed snapshots', () => {
         const snapshot = {
             version: 1,
             baseUrl: 'https://example.com/page',
@@ -42,6 +42,7 @@ describe('DOM snapshot module', () => {
         expect(source).toContain('<base href="https://example.com/page">');
         expect(source).toContain('width:640px');
         expect(source).toContain('<strong>Exact DOM</strong>');
+        expect(source).not.toContain('pointer-events:none');
         expect(createSnapshotDocument({version: 1})).toBeNull();
     });
 

@@ -176,7 +176,7 @@ function createSnapshotDocument(snapshot) {
     const width = Math.max(1, Math.ceil(snapshot.width));
     const height = Math.max(1, Math.ceil(snapshot.height));
     const pseudoCss = String(snapshot.pseudoCss ?? '').replace(/<\//g, '<\\/');
-    return `<!doctype html><html><head><meta charset="utf-8"><base href="${escapeHtmlAttribute(snapshot.baseUrl ?? '')}"><style>html,body{margin:0;padding:0;width:${width}px;min-height:${height}px;overflow:hidden;background:transparent}body{pointer-events:none}*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}${pseudoCss}</style></head><body>${snapshot.html}</body></html>`;
+    return `<!doctype html><html><head><meta charset="utf-8"><base href="${escapeHtmlAttribute(snapshot.baseUrl ?? '')}"><style>html,body{margin:0;padding:0;width:${width}px;min-height:${height}px;overflow:hidden;background:transparent}*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}${pseudoCss}</style></head><body>${snapshot.html}</body></html>`;
 }
 
 export { captureDomSnapshot, createSnapshotDocument, isValidDomSnapshot };

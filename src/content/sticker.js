@@ -40,6 +40,7 @@ class Sticker {
         this.cssSelectors = {};
         this.anchorService = anchorService;
         this.anchorWatches = new Map();
+        this.elementResizeWatches = new Map();
         this.elementNotes = new Map();
         NotesStorage.getCurPageNotes().then(async(notes) => {
             console.log('当前页面笔记列表',notes);
@@ -85,24 +86,49 @@ class Sticker {
             if(!replace) return;
             this.anchorWatches.get(note.noteid)();
             this.anchorWatches.delete(note.noteid);
+            this.stopElementResizeWatch(note.noteid);
         }
         let boundElement = null;
         const stop = this.anchorService.watch(currentNote.anchor, result => {
             if(result.status === 'resolved'){
                 if(boundElement && boundElement !== result.element){
+                    this.stopElementResizeWatch(note.noteid);
                     this.detachElementNote(boundElement, note.noteid);
                 }
                 if(boundElement !== result.element){
                     boundElement = result.element;
                     const latestNote = this.elementNotes.get(note.noteid) ?? currentNote;
                     this.repaintElement(result.element, note.noteid, latestNote.comment, latestNote.style);
+                    this.watchElementSize(result.element, note.noteid);
                 }
             }else if(boundElement){
+                this.stopElementResizeWatch(note.noteid);
                 this.detachElementNote(boundElement, note.noteid);
                 boundElement = null;
             }
         });
         this.anchorWatches.set(note.noteid, stop);
+    }
+    watchElementSize(element, noteid){
+        this.stopElementResizeWatch(noteid);
+        const ResizeObserverClass = element.ownerDocument.defaultView?.ResizeObserver;
+        if(!ResizeObserverClass) return;
+        let previousRect = element.getBoundingClientRect();
+        const observer = new ResizeObserverClass(() => {
+            const nextRect = element.getBoundingClientRect();
+            if(nextRect.width === previousRect.width && nextRect.height === previousRect.height) return;
+            previousRect = nextRect;
+            const note = this.elementNotes.get(noteid);
+            if(!note || !element.isConnected) return;
+            this.repaintElement(element, noteid, note.comment, note.style);
+        });
+        observer.observe(element);
+        this.elementResizeWatches.set(noteid, observer);
+    }
+    stopElementResizeWatch(noteid){
+        const observer = this.elementResizeWatches.get(noteid);
+        if(observer) observer.disconnect();
+        this.elementResizeWatches.delete(noteid);
     }
     detachElementNote(element, noteid){
         const cssSelector = Object.keys(this.cssSelectors).find(selector => (
@@ -460,6 +486,7 @@ class Sticker {
         const stop = this.anchorWatches.get(noteid);
         if(stop) stop();
         this.anchorWatches.delete(noteid);
+        this.stopElementResizeWatch(noteid);
         this.elementNotes.delete(noteid);
         NotesStorage.deleteNote(noteid);
     }
