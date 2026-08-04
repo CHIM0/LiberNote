@@ -15,4 +15,16 @@ function saveElementAsPic(element){
     }
 }
 
-export { saveElementAsPic };
+function saveElementAsPicWhenIdle(element){
+    const windowRef = element.ownerDocument.defaultView;
+    return new Promise((resolve, reject) => {
+        const capture = () => Promise.resolve(saveElementAsPic(element)).then(resolve, reject);
+        if(typeof windowRef.requestIdleCallback === 'function'){
+            windowRef.requestIdleCallback(capture, {timeout: 1000});
+        }else{
+            windowRef.setTimeout(capture, 0);
+        }
+    });
+}
+
+export { saveElementAsPicWhenIdle };

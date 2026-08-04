@@ -4,9 +4,9 @@ import { NotesStorage } from '../utils';
 import { getStyle } from './sticker/colors';
 import { mergeAll } from './sticker/geometry';
 import { findOffset, createRangeByTextObj } from './sticker/range';
-import { saveElementAsPic } from './sticker/screenshot';
+import { saveElementAsPicWhenIdle } from './sticker/screenshot';
 import { ElementAnchorService } from '../domain/elementAnchor';
-import { captureDomSnapshot } from '../domain/domSnapshot';
+import { captureDomSnapshotWhenIdle } from '../domain/domSnapshot';
 import "./Animation.scss"
 // const demo_cssSelectors = {
 //     elementObj: 'stylename',
@@ -228,13 +228,28 @@ class Sticker {
 
     updateElementRepresentation(element, noteid, patch = {}){
         const anchor = this.anchorService.capture(element);
-        const domSnapshot = captureDomSnapshot(element);
         const note = this.elementNotes.get(noteid);
         if(note)this.watchElementNote({...note,...patch,anchor},{replace:true});
-        NotesStorage.changeNote(noteid,{...patch,anchor,domSnapshot});
-        saveElementAsPic(element)
-            .then(pic=>NotesStorage.changeNote(noteid,{pic}))
-            .catch(()=>{});
+        const representationUpdate = NotesStorage.changeNote(noteid,{...patch,anchor});
+        this.captureElementRepresentationWhenIdle(element,noteid,representationUpdate);
+    }
+
+    captureElementRepresentationWhenIdle(element,noteid,ready = Promise.resolve()){
+        Promise.resolve(ready).then(async()=>{
+            let domSnapshot = null;
+            try{
+                domSnapshot = await captureDomSnapshotWhenIdle(element);
+            }catch(_error){
+                domSnapshot = null;
+            }
+            if(domSnapshot){
+                await NotesStorage.changeNote(noteid,{domSnapshot,pic:''});
+                return;
+            }
+            await NotesStorage.changeNote(noteid,{domSnapshot:null});
+            const pic = await saveElementAsPicWhenIdle(element);
+            await NotesStorage.changeNote(noteid,{pic});
+        }).catch(()=>{});
     }
 
     async setStyleInner(styleElement, element, svgContent){
@@ -410,7 +425,6 @@ class Sticker {
         // 创建新的nanoid
         let nanoID = nanoid(10);
         const anchor = this.anchorService.capture(element);
-        const domSnapshot = captureDomSnapshot(element);
         const page = {
             pathname: window.location.pathname,
             hostname: window.location.hostname,
@@ -423,10 +437,8 @@ class Sticker {
             comment: '',
         };
         this.setStyleInner(style, element, this.createComplexSvg(element));
-        NotesStorage.addElementNote(element, '', nanoID, stylename, '', {anchor, domSnapshot, page});
-        saveElementAsPic(element)
-            .then(pic=>NotesStorage.changeNote(nanoID,{pic}))
-            .catch(()=>{});
+        const noteCreated = NotesStorage.addElementNote(element, '', nanoID, stylename, '', {anchor, page});
+        this.captureElementRepresentationWhenIdle(element,nanoID,noteCreated);
         this.watchElementNote({
             type: 'element',
             noteid: nanoID,

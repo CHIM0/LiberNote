@@ -374,6 +374,26 @@ function captureDomSnapshot(element, {maxNodes = MAX_SNAPSHOT_NODES} = {}) {
     };
 }
 
+function captureDomSnapshotWhenIdle(element, options) {
+    const windowRef = element?.ownerDocument?.defaultView;
+    return new Promise((resolve, reject) => {
+        const capture = () => {
+            try {
+                resolve(captureDomSnapshot(element, options));
+            } catch (error) {
+                reject(error);
+            }
+        };
+        if (typeof windowRef?.requestIdleCallback === 'function') {
+            windowRef.requestIdleCallback(capture, {timeout: 250});
+        } else if (typeof windowRef?.setTimeout === 'function') {
+            windowRef.setTimeout(capture, 0);
+        } else {
+            setTimeout(capture, 0);
+        }
+    });
+}
+
 function escapeHtmlAttribute(value) {
     return String(value).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }
@@ -399,4 +419,4 @@ function createSnapshotDocument(snapshot) {
     return `<!doctype html><html><head><meta charset="utf-8"><base href="${escapeHtmlAttribute(snapshot.baseUrl ?? '')}"><style>html,body{margin:0;padding:0;width:${width}px;min-height:${height}px;overflow:hidden;background:transparent}*,*::before,*::after{caret-color:transparent!important}${pseudoCss}${animationCss}${interactionCss}</style></head><body>${snapshot.html}</body></html>`;
 }
 
-export { captureDomSnapshot, createSnapshotDocument, isValidDomSnapshot };
+export { captureDomSnapshot, captureDomSnapshotWhenIdle, createSnapshotDocument, isValidDomSnapshot };

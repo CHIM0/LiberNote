@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
     captureDomSnapshot,
+    captureDomSnapshotWhenIdle,
     createSnapshotDocument,
     isValidDomSnapshot,
 } from '../src/domain/domSnapshot';
@@ -27,6 +28,31 @@ describe('DOM snapshot module', () => {
         expect(snapshot.html).not.toContain('javascript:');
         expect(snapshot.html).not.toContain('<script');
         expect(snapshot.html).toContain('http://localhost:3000/cover.png');
+    });
+
+    it('defers DOM capture until the browser is idle', async () => {
+        document.body.innerHTML = '<article id="card"><span>Deferred snapshot</span></article>';
+        const callbacks = [];
+        window.requestIdleCallback = vi.fn(callback => {
+            callbacks.push(callback);
+            return 1;
+        });
+
+        let settled = false;
+        const snapshotPromise = captureDomSnapshotWhenIdle(document.querySelector('#card'))
+            .then(snapshot => {
+                settled = true;
+                return snapshot;
+            });
+        await Promise.resolve();
+
+        expect(settled).toBe(false);
+        expect(callbacks).toHaveLength(1);
+        callbacks[0]();
+        const snapshot = await snapshotPromise;
+        expect(snapshot.html).toContain('Deferred snapshot');
+
+        delete window.requestIdleCallback;
     });
 
     it('builds an interactive isolated document and rejects malformed snapshots', () => {

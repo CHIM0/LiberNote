@@ -140,6 +140,10 @@ test('restores a dynamic SPA element and uses DOM as the notebook primary repres
   expect(elementNote.anchor.version).toBe(1);
   expect(elementNote.anchor.attributes['data-testid']).toBe('dynamic-card');
   expect(elementNote.domSnapshot.html).toContain('Dynamic lesson');
+  await page.waitForTimeout(300);
+  const settledItems = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
+  const settledElementNote = settledItems[elementNote.noteid];
+  expect(settledElementNote.pic).toBe('');
 
   await page.locator('[data-testid="dynamic-card"]').evaluate(element => element.remove());
   await page.waitForTimeout(150);
@@ -253,6 +257,46 @@ test('preserves native DOM interaction inside the notebook snapshot', async () =
   await expect(details).not.toHaveAttribute('open', '');
   await snapshotDocument.locator('summary').click({timeout: 2_000});
   await expect(details).toHaveAttribute('open', '');
+});
+
+test('creates a deferred screenshot only when DOM capture is unsupported', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.dataset.testid = 'fallback-canvas';
+    canvas.width = 160;
+    canvas.height = 80;
+    const context = canvas.getContext('2d');
+    context.fillStyle = 'rgb(111,125,255)';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    document.querySelector('main').prepend(canvas);
+  });
+
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+  await page.locator('[data-testid="fallback-canvas"]').hover({position: {x: 4, y: 4}});
+  const createButton = page.locator('#libernote-interact-layer .libernote-editor-buttons > .libernote-button');
+  await expect(createButton).toHaveCount(1);
+  await createButton.hover();
+  await createButton.click();
+  await expect(page.locator('#libernote-interact-layer .libernote-color-selector')).toBeAttached();
+
+  let fallbackNote;
+  await expect.poll(async () => {
+    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
+    fallbackNote = Object.values(items).find(value => value?.type === 'element' && value?.cssSelector?.includes('fallback-canvas'));
+    return fallbackNote?.pic?.startsWith('data:image/png;base64,');
+  }).toBe(true);
+  expect(fallbackNote.domSnapshot).toBeNull();
+
+  const notebook = await context.newPage();
+  await notebook.goto(`chrome-extension://${extensionId}/main.html`);
+  await expect(notebook.locator('.element-note-pic[data-screenshot-fallback="true"]')).toHaveCount(1);
+  await expect(notebook.locator('.element-note-dom')).toHaveCount(0);
 });
 
 test('preserves a running CSS animation inside the notebook snapshot', async () => {
