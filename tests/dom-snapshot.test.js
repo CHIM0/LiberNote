@@ -73,10 +73,27 @@ describe('DOM snapshot module', () => {
 
         expect(snapshot.html).toContain('data-libernote-animation-node="1"');
         expect(snapshot.animationCss).toContain('@keyframes libernote-snapshot-1-0');
-        expect(snapshot.animationCss).toContain('animation-duration:600ms!important');
-        expect(snapshot.animationCss).toContain('animation-iteration-count:infinite!important');
+        expect(snapshot.animationCss).toContain('animation-duration:600ms');
+        expect(snapshot.animationCss).toContain('animation-iteration-count:infinite');
         expect(source).not.toContain('animation:none');
         expect(source).not.toContain('transition:none');
+    });
+
+    it('captures hover animation rules that target a child in the saved subtree', () => {
+        document.head.innerHTML = `<style>
+            @keyframes hover-pulse { from { opacity: .2; } to { opacity: 1; } }
+            .card:hover .dot { animation: hover-pulse 600ms linear infinite alternate; }
+            .card:hover .transition-dot { transform: translateX(24px); }
+        </style>`;
+        document.body.innerHTML = '<article class="card"><span class="dot">Hover animation</span><span class="transition-dot">Hover transition</span></article>';
+
+        const snapshot = captureDomSnapshot(document.querySelector('.card'));
+        const source = createSnapshotDocument(snapshot);
+
+        expect(snapshot.interactionCss).toContain('@keyframes hover-pulse');
+        expect(snapshot.interactionCss).toContain('.card:hover .dot');
+        expect(snapshot.interactionCss).toContain('transform:translateX(24px)!important');
+        expect(source).toContain(snapshot.interactionCss);
     });
 
     it('returns null so callers can fall back to a screenshot when a subtree is too large', () => {

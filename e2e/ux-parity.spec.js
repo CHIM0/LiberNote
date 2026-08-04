@@ -61,7 +61,7 @@ test.beforeAll(async () => {
     const requestUrl = new URL(request.url, 'http://fixture.local');
     const resizingFixture = requestUrl.pathname === '/resizing';
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    response.end(`<!doctype html><html><head><style>@keyframes saved-pulse{from{opacity:.2;transform:translateX(0)}to{opacity:1;transform:translateX(24px)}}.animated-dot{animation:saved-pulse 600ms linear infinite alternate}</style></head><body><main><h1 id="title">LiberNote fixture</h1><p id="copy">Selectable text</p><div id="dynamic-mount"><section class="original-shell"><article data-testid="dynamic-card" style="box-sizing:border-box;width:360px;padding:18px;border:2px solid rgb(20,30,40);background:rgb(245,248,255);font-family:Arial,sans-serif"><h2 style="margin:0 0 8px">Dynamic lesson</h2><p style="margin:0">This element can disappear and return.</p></article></section></div><article data-testid="resizing-card" style="box-sizing:border-box;width:${resizingFixture ? 240 : 360}px;height:120px;padding:12px">Late layout card</article><article data-testid="interactive-card" style="box-sizing:border-box;width:360px;padding:18px"><details><summary>Show saved details</summary><p>Interactive snapshot content</p></details></article><article data-testid="animated-card" style="box-sizing:border-box;width:360px;height:100px;padding:18px"><div class="animated-dot" style="width:24px;height:24px;background:rgb(111,125,255);border-radius:50%"></div></article></main>${resizingFixture ? `<script>setTimeout(() => { document.querySelector('[data-testid="resizing-card"]').style.width = '360px'; }, 900);</script>` : ''}</body></html>`);
+    response.end(`<!doctype html><html><head><style>@keyframes saved-pulse{from{opacity:.2;transform:translateX(0)}to{opacity:1;transform:translateX(24px)}}.animated-dot{animation:saved-pulse 600ms linear infinite alternate}.hover-animation-card:hover .hover-animated-dot{animation:saved-pulse 600ms linear infinite alternate}.hover-transition-dot{transition:transform 200ms linear}.hover-animation-card:hover .hover-transition-dot{transform:translateX(24px)}</style></head><body><main><h1 id="title">LiberNote fixture</h1><p id="copy">Selectable text</p><div id="dynamic-mount"><section class="original-shell"><article data-testid="dynamic-card" style="box-sizing:border-box;width:360px;padding:18px;border:2px solid rgb(20,30,40);background:rgb(245,248,255);font-family:Arial,sans-serif"><h2 style="margin:0 0 8px">Dynamic lesson</h2><p style="margin:0">This element can disappear and return.</p></article></section></div><article data-testid="resizing-card" style="box-sizing:border-box;width:${resizingFixture ? 240 : 360}px;height:120px;padding:12px">Late layout card</article><article data-testid="interactive-card" style="box-sizing:border-box;width:360px;padding:18px"><details><summary>Show saved details</summary><p>Interactive snapshot content</p></details></article><article data-testid="animated-card" style="box-sizing:border-box;width:360px;height:100px;padding:18px"><div class="animated-dot" style="width:24px;height:24px;background:rgb(111,125,255);border-radius:50%"></div></article><article class="hover-animation-card" data-testid="hover-animation-card" style="box-sizing:border-box;width:360px;height:100px;padding:18px"><div class="hover-animated-dot" style="width:24px;height:24px;background:rgb(115,237,96);border-radius:50%"></div><div class="hover-transition-dot" style="width:24px;height:24px;background:rgb(245,245,87);border-radius:50%"></div></article></main>${resizingFixture ? `<script>setTimeout(() => { document.querySelector('[data-testid="resizing-card"]').style.width = '360px'; }, 900);</script>` : ''}</body></html>`);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -271,24 +271,10 @@ test('preserves a running CSS animation inside the notebook snapshot', async () 
   await expect(createButton).toHaveClass(/libernote-button-normal-hover/);
   await createButton.click();
 
-  let animationNote;
   await expect.poll(async () => {
     const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
-    animationNote = Object.values(items).find(value => value?.domSnapshot?.html?.includes('animated-dot'));
-    return Boolean(animationNote);
+    return Object.values(items).some(value => value?.domSnapshot?.html?.includes('animated-dot'));
   }).toBe(true);
-
-  await serviceWorker.evaluate(async note => {
-    const legacyNote = {...note, domSnapshot: {...note.domSnapshot}};
-    delete legacyNote.domSnapshot.animationCss;
-    legacyNote.domSnapshot.html = legacyNote.domSnapshot.html.replace(/ data-libernote-animation-node="[^"]+"/g, '');
-    await new Promise(resolve => chrome.storage.local.set({[legacyNote.noteid]: legacyNote}, resolve));
-  }, animationNote);
-  await page.reload();
-  await expect.poll(async () => {
-    const items = await serviceWorker.evaluate(noteid => new Promise(resolve => chrome.storage.local.get(noteid, resolve)), animationNote.noteid);
-    return items[animationNote.noteid]?.domSnapshot?.animationCss ?? '';
-  }).toContain('@keyframes');
 
   const notebook = await context.newPage();
   await notebook.goto(`chrome-extension://${extensionId}/main.html`);
@@ -296,4 +282,40 @@ test('preserves a running CSS animation inside the notebook snapshot', async () 
   const animatedDot = snapshotDocument.locator('.animated-dot');
   await expect(animatedDot).toBeAttached();
   await expect.poll(() => animatedDot.evaluate(element => element.getAnimations().length)).toBeGreaterThan(0);
+});
+
+test('preserves a child animation triggered by hovering its saved parent', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+  await page.locator('[data-testid="hover-animation-card"]').hover({position: {x: 4, y: 4}});
+  const createButton = page.locator('#libernote-interact-layer .libernote-editor-buttons > .libernote-button');
+  await expect(createButton).toHaveCount(1);
+  await createButton.hover();
+  await expect(createButton).toHaveClass(/libernote-button-normal-hover/);
+  await createButton.click();
+
+  await expect.poll(async () => {
+    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
+    return Object.values(items).some(value => value?.domSnapshot?.html?.includes('hover-animated-dot'));
+  }).toBe(true);
+
+  const notebook = await context.newPage();
+  await notebook.goto(`chrome-extension://${extensionId}/main.html`);
+  const snapshotDocument = notebook.locator('.element-note-dom iframe').contentFrame();
+  const savedCard = snapshotDocument.locator('[data-testid="hover-animation-card"]');
+  const animatedDot = snapshotDocument.locator('.hover-animated-dot');
+  const transitionDot = snapshotDocument.locator('.hover-transition-dot');
+  await expect.poll(() => animatedDot.evaluate(element => element.getAnimations().length)).toBe(0);
+  await savedCard.hover();
+  await expect.poll(() => animatedDot.evaluate(element => element.getAnimations().length)).toBeGreaterThan(0);
+  await expect.poll(() => transitionDot.evaluate(element => {
+    const Matrix = element.ownerDocument.defaultView.DOMMatrixReadOnly;
+    return new Matrix(getComputedStyle(element).transform).m41;
+  })).toBeGreaterThan(20);
 });

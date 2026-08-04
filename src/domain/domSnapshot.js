@@ -1,6 +1,7 @@
 const SNAPSHOT_VERSION = 1;
 const MAX_SNAPSHOT_NODES = 1500;
 const MAX_SNAPSHOT_HTML_LENGTH = 1_500_000;
+const MAX_INTERACTION_CSS_LENGTH = 250_000;
 const URL_ATTRIBUTES = ['src', 'href', 'poster', 'action', 'formaction', 'xlink:href'];
 const BLOCKED_ELEMENTS = 'script,iframe,frame,frameset,object,embed,portal,base,meta,link,style';
 const UNSUPPORTED_ELEMENTS = 'canvas,video,iframe,frame,object,embed,portal';
@@ -32,6 +33,8 @@ const CAPTURED_STYLE_PROPERTIES = [
     'stroke-linejoin', 'stroke-dasharray', 'paint-order', 'shape-rendering',
     'content', 'quotes', 'counter-increment', 'counter-reset',
 ];
+const INTERACTION_PSEUDO_PATTERN = /:(hover|active|focus-visible|focus-within|focus|checked|target|enabled|disabled|indeterminate|valid|invalid)\b/;
+const INTERACTION_PSEUDO_GLOBAL_PATTERN = /:(hover|active|focus-visible|focus-within|focus|checked|target|enabled|disabled|indeterminate|valid|invalid)\b/g;
 
 function safeAbsoluteUrl(value, baseUrl) {
     if (!value || value.startsWith('#')) return value;
@@ -143,14 +146,14 @@ function captureAnimationStyles(source, clone, nodeIndex) {
     const animationRules = Array.from(recordsByTarget, ([pseudoElement, targetRecords]) => {
         const values = property => targetRecords.map(record => property(record)).join(',');
         const declarations = [
-            `animation-name:${values(record => record.name)}!important`,
-            `animation-duration:${values(record => milliseconds(record.timing.duration))}!important`,
-            `animation-delay:${values(record => milliseconds(record.timing.delay))}!important`,
-            `animation-iteration-count:${values(record => record.timing.iterations === Infinity ? 'infinite' : record.timing.iterations)}!important`,
-            `animation-direction:${values(record => record.timing.direction ?? 'normal')}!important`,
-            `animation-fill-mode:${values(record => record.timing.fill === 'auto' ? 'none' : record.timing.fill ?? 'none')}!important`,
-            `animation-timing-function:${values(record => record.timing.easing ?? 'linear')}!important`,
-            `animation-play-state:${values(record => record.playState === 'paused' ? 'paused' : 'running')}!important`,
+            `animation-name:${values(record => record.name)}`,
+            `animation-duration:${values(record => milliseconds(record.timing.duration))}`,
+            `animation-delay:${values(record => milliseconds(record.timing.delay))}`,
+            `animation-iteration-count:${values(record => record.timing.iterations === Infinity ? 'infinite' : record.timing.iterations)}`,
+            `animation-direction:${values(record => record.timing.direction ?? 'normal')}`,
+            `animation-fill-mode:${values(record => record.timing.fill === 'auto' ? 'none' : record.timing.fill ?? 'none')}`,
+            `animation-timing-function:${values(record => record.timing.easing ?? 'linear')}`,
+            `animation-play-state:${values(record => record.playState === 'paused' ? 'paused' : 'running')}`,
         ];
         return `[data-libernote-animation-node="${nodeIndex}"]${pseudoElement}{${declarations.join(';')}}`;
     });
@@ -158,6 +161,120 @@ function captureAnimationStyles(source, clone, nodeIndex) {
         ...keyframeRules,
         ...animationRules,
     ];
+}
+
+function readableRules(container) {
+    try {
+        return Array.from(container.cssRules ?? []);
+    } catch (_error) {
+        return [];
+    }
+}
+
+function documentStyleSheets(documentRef) {
+    return Array.from(new Set([
+        ...Array.from(documentRef.styleSheets ?? []),
+        ...Array.from(documentRef.adoptedStyleSheets ?? []),
+    ]));
+}
+
+function isKeyframesRule(rule) {
+    return rule.type === 7 || Boolean(rule.name && /^@(?:-webkit-)?keyframes\b/i.test(rule.cssText));
+}
+
+function collectKeyframes(rules, keyframes) {
+    for (const rule of rules) {
+        if (isKeyframesRule(rule) && rule.name) {
+            keyframes.set(rule.name, rule.cssText);
+            continue;
+        }
+        const nestedRules = readableRules(rule);
+        if (nestedRules.length > 0) collectKeyframes(nestedRules, keyframes);
+    }
+}
+
+function animationDeclarationNames(style) {
+    const names = [];
+    for (let index = 0; index < style.length; index++) {
+        if (style[index].startsWith('animation')) names.push(style[index]);
+    }
+    return names;
+}
+
+function serializeInteractionStyleRule(rule) {
+    const declarations = [];
+    for (let index = 0; index < rule.style.length; index++) {
+        const property = rule.style[index];
+        const value = rule.style.getPropertyValue(property);
+        if (value) declarations.push(`${property}:${value}!important`);
+    }
+    return `${rule.selectorText}{${declarations.join(';')}}`;
+}
+
+function selectorTargetsSubtree(selectorText, root) {
+    for (const selector of selectorText.split(',')) {
+        const neutralSelector = selector
+            .replace(INTERACTION_PSEUDO_GLOBAL_PATTERN, '')
+            .replace(/::(before|after)\b/g, '');
+        try {
+            const targets = root.ownerDocument.querySelectorAll(neutralSelector);
+            if (Array.from(targets).some(target => target === root || root.contains(target))) return true;
+        } catch (_error) {
+            // Selectors with complex state expressions are ignored instead of broadening the snapshot CSS.
+        }
+    }
+    return false;
+}
+
+function collectInteractionRules(rules, root, referencedKeyframes) {
+    const captured = [];
+    for (const rule of rules) {
+        if (rule.selectorText && rule.style) {
+            const animationProperties = animationDeclarationNames(rule.style);
+            if (
+                rule.style.length > 0
+                && INTERACTION_PSEUDO_PATTERN.test(rule.selectorText)
+                && selectorTargetsSubtree(rule.selectorText, root)
+            ) {
+                captured.push(serializeInteractionStyleRule(rule));
+                if (animationProperties.length > 0) {
+                    for (const name of String(rule.style.animationName ?? '').split(',')) {
+                        const normalizedName = name.trim().replace(/^['"]|['"]$/g, '');
+                        if (normalizedName && normalizedName !== 'none') referencedKeyframes.add(normalizedName);
+                    }
+                }
+            }
+            continue;
+        }
+        if (isKeyframesRule(rule)) continue;
+        const nestedRules = readableRules(rule);
+        if (nestedRules.length === 0) continue;
+        const nestedCss = collectInteractionRules(nestedRules, root, referencedKeyframes);
+        if (!nestedCss) continue;
+        const openingBrace = rule.cssText.indexOf('{');
+        captured.push(openingBrace >= 0 ? `${rule.cssText.slice(0, openingBrace + 1)}${nestedCss}}` : nestedCss);
+    }
+    return captured.join('');
+}
+
+function captureInteractionAnimationCss(root) {
+    const styleSheets = documentStyleSheets(root.ownerDocument);
+    const keyframes = new Map();
+    for (const styleSheet of styleSheets) collectKeyframes(readableRules(styleSheet), keyframes);
+    const referencedKeyframes = new Set();
+    const interactionRules = styleSheets
+        .map(styleSheet => collectInteractionRules(readableRules(styleSheet), root, referencedKeyframes))
+        .join('');
+    for (const name of keyframes.keys()) {
+        const escapedName = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        if (new RegExp(`(^|[^a-zA-Z0-9_-])${escapedName}([^a-zA-Z0-9_-]|$)`).test(interactionRules)) {
+            referencedKeyframes.add(name);
+        }
+    }
+    const keyframeRules = Array.from(referencedKeyframes)
+        .map(name => keyframes.get(name) ?? '')
+        .join('');
+    return `${keyframeRules}${interactionRules}`.slice(0, MAX_INTERACTION_CSS_LENGTH);
 }
 
 function sanitizeClone(clone, baseUrl) {
@@ -214,6 +331,7 @@ function captureDomSnapshot(element, {maxNodes = MAX_SNAPSHOT_NODES} = {}) {
         animationRules.push(...captureAnimationStyles(sources[index], clones[index], index));
     }
     const baseUrl = documentRef.location?.href ?? windowRef.location?.href ?? '';
+    const interactionCss = captureInteractionAnimationCss(element);
     sanitizeClone(clone, baseUrl);
     const html = clone.outerHTML;
     if (html.length > MAX_SNAPSHOT_HTML_LENGTH) return null;
@@ -226,6 +344,7 @@ function captureDomSnapshot(element, {maxNodes = MAX_SNAPSHOT_NODES} = {}) {
         html,
         pseudoCss: pseudoRules.join(''),
         animationCss: animationRules.join(''),
+        interactionCss,
     };
 }
 
@@ -250,7 +369,8 @@ function createSnapshotDocument(snapshot) {
     const height = Math.max(1, Math.ceil(snapshot.height));
     const pseudoCss = String(snapshot.pseudoCss ?? '').replace(/<\//g, '<\\/');
     const animationCss = String(snapshot.animationCss ?? '').replace(/<\//g, '<\\/');
-    return `<!doctype html><html><head><meta charset="utf-8"><base href="${escapeHtmlAttribute(snapshot.baseUrl ?? '')}"><style>html,body{margin:0;padding:0;width:${width}px;min-height:${height}px;overflow:hidden;background:transparent}*,*::before,*::after{caret-color:transparent!important}${pseudoCss}${animationCss}</style></head><body>${snapshot.html}</body></html>`;
+    const interactionCss = String(snapshot.interactionCss ?? '').replace(/<\//g, '<\\/');
+    return `<!doctype html><html><head><meta charset="utf-8"><base href="${escapeHtmlAttribute(snapshot.baseUrl ?? '')}"><style>html,body{margin:0;padding:0;width:${width}px;min-height:${height}px;overflow:hidden;background:transparent}*,*::before,*::after{caret-color:transparent!important}${pseudoCss}${animationCss}${interactionCss}</style></head><body>${snapshot.html}</body></html>`;
 }
 
 export { captureDomSnapshot, createSnapshotDocument, isValidDomSnapshot };
