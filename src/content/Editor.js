@@ -7,7 +7,7 @@ import SwitchButton from './switchButton';
 import Button from './Button';
 import {contentClient, ChromeMessage} from '../chrome'
 import { Sticker } from './sticker';
-import { mergeAll } from './utils';
+import { mergeAll } from './sticker/geometry';
 import TouchColorPalette from './TouchColorPalette';
 import TouchNotePreview from './TouchNotePreview';
 import {isTouchInput, MARK_COLORS} from './touch';
@@ -23,6 +23,8 @@ function Editor({rects}) {
     const [eleClick, setEleClick] = useState(false);
     const [isopen,setIsopen] = useState(false);
     const [curSelectedElement, setCurSelectedElement] = useState(null);
+    const latestTouchRangeRef = useRef(null);
+    const touchTextSelectionActiveRef = useRef(false);
     const [curSelectedNoteid, setCurSelectedNoteid] = useState(null);
     // 触发区域
     const [triggerRanges, setTriggerRanges] = useState([]);
@@ -57,18 +59,23 @@ function Editor({rects}) {
     function clickEventHandler(stylename = 'blue'){
         // event.preventDefault();
         let noteid;
-        if(curSelectedElement){
+        const selectedElement = curSelectedElement instanceof Range && latestTouchRangeRef.current
+            ? latestTouchRangeRef.current
+            : curSelectedElement;
+        if(selectedElement){
             // 如果是Range对象
-            if(curSelectedElement instanceof Range){
-                noteid = currentSticker().stickRange(curSelectedElement, 'default');
+            if(selectedElement instanceof Range){
+                noteid = currentSticker().stickRange(selectedElement, 'default');
                 // 更新交互区域
-                setTriggerRanges([...triggerRanges, {range:curSelectedElement, noteid:noteid}]);
+                setTriggerRanges([...triggerRanges, {range:selectedElement, noteid:noteid}]);
+                setCurSelectedElement(selectedElement);
+                touchTextSelectionActiveRef.current = false;
                 // 删除当前选中
                 eventBus.emit('clearTextRects');
             }
             // 如果是元素对象
-            if(curSelectedElement instanceof Element){
-                noteid = currentSticker().stickElement(curSelectedElement, stylename);
+            if(selectedElement instanceof Element){
+                noteid = currentSticker().stickElement(selectedElement, stylename);
             }
             setIsSticked(true);
             isStickedRef.current = true;
@@ -209,6 +216,9 @@ function Editor({rects}) {
             }
         };
         const textSelectionChangeHandler = ({range}) => {
+            latestTouchRangeRef.current = range;
+            if(touchTextSelectionActiveRef.current) return;
+            touchTextSelectionActiveRef.current = true;
             setCurSelectedElement(range);
             setCurSelectedNoteid(null);
             setCurComment('');
@@ -217,6 +227,8 @@ function Editor({rects}) {
             setIsTextEditorOpen(false);
         };
         const textSelectionClearHandler = () => {
+            latestTouchRangeRef.current = null;
+            touchTextSelectionActiveRef.current = false;
             if(isStickedRef.current) return;
             setCurSelectedElement(current => current instanceof Range ? null : current);
             setCurSelectedNoteid(null);

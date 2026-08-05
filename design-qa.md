@@ -1,67 +1,44 @@
-# Mobile note preview design QA
+# Design QA — Comment Accent, Option 3
 
-**Source visual truth**
+## Evidence
 
-- Selected option: `/Users/hongshen/.codex/generated_images/019fcc12-b026-7da1-8bfe-6c517d1b3b46/exec-8f7150d3-0460-4505-ac47-77672a046f0f.png`
-- Original source pixels: 853 × 1844.
-- Normalized source: `/Users/hongshen/.codex/visualizations/2026/08/04/019fcc12-b026-7da1-8bfe-6c517d1b3b46/selected-option-normalized.png`, 390 × 844.
+- Source visual truth: `/Users/hongshen/.codex/generated_images/019fcc12-b026-7da1-8bfe-6c517d1b3b46/exec-75e095e8-656e-4c41-941a-aa8a71ba4723.png`
+- Source pixels: `853 × 1844`; normalized with center crop/downsample to `390 × 844` at `/Users/hongshen/.codex/visualizations/2026/08/04/019fcc12-b026-7da1-8bfe-6c517d1b3b46/source-option-3-normalized.png`
+- Implementation screenshot: `/Users/hongshen/.codex/visualizations/2026/08/04/019fcc12-b026-7da1-8bfe-6c517d1b3b46/implementation-option-3-v3.png`
+- Implementation pixels / CSS viewport: `390 × 844`, device scale factor `1`
+- State: mobile extension overlay; saved blue element note with non-empty text comment; note preview open
+- Full-view comparison: `/Users/hongshen/.codex/visualizations/2026/08/04/019fcc12-b026-7da1-8bfe-6c517d1b3b46/option-3-comparison-final.png`
+- Focused note comparison: `/Users/hongshen/.codex/visualizations/2026/08/04/019fcc12-b026-7da1-8bfe-6c517d1b3b46/option-3-note-comparison-final.png`
+- Browser verification: production extension build loaded by Playwright Chromium; the primary create-note, edit-comment, open-preview, recolor, reload, navigation, and delete interactions passed. Page runtime errors were asserted empty by the flow.
 
-**Rendered implementation**
+## Findings
 
-- Screenshot: `/Users/hongshen/.codex/visualizations/2026/08/04/019fcc12-b026-7da1-8bfe-6c517d1b3b46/libernote-mobile-preview-v4.png`
-- Browser: Playwright Chromium with the production extension build loaded.
-- CSS viewport: 390 × 844; device scale factor: 1.
-- Screenshot pixels: 390 × 844.
-- State: blue element annotation on the “Dynamic lesson” card, note pin visible, read-only bottom preview open, four-color touch palette visible.
-- Density normalization: the source was resized to the exact 390 × 844 implementation pixel dimensions before comparison.
+No actionable P0, P1, or P2 differences remain for the selected comment-indicator concept.
 
-**Comparison evidence**
+- Fonts and typography: the implementation preserves the host page and existing LiberNote typography and copy. The design change introduces no type.
+- Spacing and layout rhythm: the accent stays on the top border, scales to 13% of the selected box up to 48 px, and reserves up to 30 px before the right edge so it remains separate from the edit control.
+- Colors and visual tokens: the accent uses the note's existing solid style token; the regular outline retains its quieter opacity.
+- Image quality and asset fidelity: no raster, logo, illustration, or new icon asset is involved. The SVG line remains crisp at device scale factor 1.
+- Copy and content: unchanged from the existing product and the selected reference state.
+- Empty-comment state: automated assertions confirm that element notes and inline range notes do not contain `data-comment-accent` until their comment becomes non-empty.
+- Intentional difference: the implementation retains the host article's original dark border visible beneath the overlay. The generated concept softened that border, but changing host-page presentation was outside the selected indicator-only scope.
 
-- Full view: `/Users/hongshen/.codex/visualizations/2026/08/04/019fcc12-b026-7da1-8bfe-6c517d1b3b46/full-comparison-v4.png`
-- Focused preview/palette region: `/Users/hongshen/.codex/visualizations/2026/08/04/019fcc12-b026-7da1-8bfe-6c517d1b3b46/focused-comparison-v4.png`
-- The focused region was required because the close control, swatch, note copy, and edit footer were too small to judge reliably in the full view alone.
+## Comparison History
 
-**Findings**
+1. First comparison found a P2 fidelity issue: the accent was about half the selected visual's length and ended too close to the edit control. Fixed by changing the segment to a responsive 13% width with a 48 px cap and a responsive right inset. Post-fix evidence: `option-3-comparison-v2.png`.
+2. Focused comparison found a P2 polish issue: centering a 3 px stroke at the SVG's top edge clipped half of its thickness. Fixed by moving the stroke center 1.5 px inward. Post-fix evidence: `option-3-note-comparison-final.png`.
+3. Final full and focused comparisons show the selected placement, length, thickness, color hierarchy, and non-obstructing behavior without remaining P0/P1/P2 findings.
 
-- No actionable P0, P1, or P2 differences remain.
-- Fonts and typography: system sans-serif hierarchy, 16 px note content, and compact edit label match the source’s density and wrapping. The implementation edit label is marginally heavier; classified P3.
-- Spacing and layout rhythm: the 220 px sheet height, reserved palette gutter, drag handle, header/content/footer spacing, radii, and outline/shadow hierarchy align with the selected option. The implementation reserves slightly more right-side space to prevent overlap with the existing palette; this is an intentional product constraint.
-- Colors and visual tokens: the pin and swatch use the existing LiberNote blue token. The actual annotation fill is somewhat more saturated than the generated source; preserving the established four-color token is intentional and classified P3.
-- Image quality and asset fidelity: the existing `note.png` and `edit.png` raster assets are reused at native-compatible sizes with no replacement SVG, emoji, or placeholder. They remain sharp at the captured density.
-- Copy and content: “触屏笔记” and “编辑” match the source. The close control is visually an × and has the accessible name “关闭”.
-- Affordance and accessibility: the visible pin is 30 px inside a 40 px touch target; this is intentionally larger than the source’s visual pin while retaining the same visual weight. Preview does not focus an editable control or open the keyboard.
-- Aggregation entry: the latest implementation adds the explicitly requested list button above the draggable colors. Its rounded-square shape, list asset, and divider distinguish navigation from draggable circular swatches without colliding with the preview sheet.
+## Implementation Checklist
 
-**Comparison history**
+- [x] Remove the old rounded-square marker.
+- [x] Render no secondary indicator for empty comments.
+- [x] Render a responsive top-edge accent for non-empty comments.
+- [x] Apply the same rule to element and inline range notes.
+- [x] Verify production build, unit tests, browser flows, and final visual comparison.
 
-1. Initial comparison (`full-comparison.png`): blocked by P2 state mismatch (the implementation annotated the page title instead of the source card) and a bottom sheet that was materially shorter than the source. Fixed by matching the annotated card/state and giving the preview the source-like 220 px minimum height.
-2. Second comparison (`full-comparison-v2.png`): blocked by P2 close-control placement and edit-action treatment. The reset stylesheet overrode `margin-left:auto`, leaving close beside the swatch, and the edit action appeared as an inset bordered button instead of a footer. Fixed with a three-column header grid and a full-width divider/footer action.
-3. Final comparison (`full-comparison-v3.png` and `focused-comparison-v3.png`): close control is at the top-right, footer matches the source hierarchy, and no P0/P1/P2 issues remain.
-4. Aggregation-entry comparison (`full-comparison-v4.png` and `focused-comparison-v4.png`): the new list entry extends the palette upward without overlapping the note pin or preview; it is an intentional requirement added after the selected source visual. No new P0/P1/P2 issue was introduced.
+## Follow-up Polish
 
-**Primary interactions tested**
-
-- Drag a color dot, preview only during drag, release onto an element, and focus the editor.
-- Save a non-empty note and show its isolated note pin.
-- Open read-only preview without rendering or focusing the editor.
-- Tap the underlying page to dismiss the preview while preserving the page’s native click.
-- Enter edit mode from preview, change color, and delete the note.
-- Create a text-range note from native touch selection and open its preview pin.
-- Browser `pageerror` events are asserted empty in the primary element flow.
-
-**Implementation checklist**
-
-- [x] Explicit note pin for non-empty element and range notes.
-- [x] Read-only bottom preview with no automatic keyboard.
-- [x] Explicit edit transition to the existing editor.
-- [x] Outside interaction dismisses preview without consuming the webpage action.
-- [x] Pin geometry updates on scroll and resize.
-- [x] Dedicated mobile notebook aggregation entry, visually distinct from draggable colors.
-- [x] 390 × 844 visual comparison and focused-region QA.
-
-**Follow-up polish**
-
-- P3: consider optical tuning of the edit label weight after evaluating on physical iOS and Android devices.
-- P3: consider device-specific bottom safe-area tuning for browsers with persistent bottom chrome.
+No P3 follow-up is required for this scoped change.
 
 final result: passed

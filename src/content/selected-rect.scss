@@ -1,10 +1,38 @@
 $default-timing-function: cubic-bezier(0.25, 0.1, 0.25, 1);
 .selected-rect,
-.selected-rect-glow{
+.selected-rect-glow,
+.selected-rect-cursor-glow,
+.selected-rect-specular-glow{
     transition-timing-function: $default-timing-function;
     transition-duration: 0.15s;
     transition-property: x,y,width,height,opacity;
 }
 .selected-rect-glow{
-    opacity: 0.14;
+    opacity: var(--libernote-edge-glow-opacity, 0.32);
+    pointer-events: none;
+}
+@keyframes preselectionGlowIn {
+    from { opacity: 0; }
+    to { opacity: var(--libernote-edge-glow-opacity, 0.32); }
+}
+@keyframes preselectionGlowTopToOut {
+    from { opacity: var(--libernote-edge-glow-opacity, 0.32); }
+    to { opacity: 0; transform: translateY(50px); }
+}
+@keyframes preselectionGlowDownToOut {
+    from { opacity: var(--libernote-edge-glow-opacity, 0.32); }
+    to { opacity: 0; transform: translateY(-50px); }
+}
+.selected-rect-glow.slideIn{
+    animation: 0.15s ease-out 0s 1 both preselectionGlowIn;
+}
+.selected-rect-glow.slideTopToOut{
+    animation: 0.15s ease-out 0s 1 both preselectionGlowTopToOut;
+}
+.selected-rect-glow.slideDownToOut{
+    animation: 0.15s ease-out 0s 1 both preselectionGlowDownToOut;
+}
+.selected-rect-cursor-glow,
+.selected-rect-specular-glow{
+    pointer-events: none;
 }

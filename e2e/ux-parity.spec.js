@@ -108,7 +108,7 @@ test.beforeAll(async () => {
     const requestUrl = new URL(request.url, 'http://fixture.local');
     const resizingFixture = requestUrl.pathname === '/resizing';
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    response.end(`<!doctype html><html><head><style>@keyframes saved-pulse{from{opacity:.2;transform:translateX(0)}to{opacity:1;transform:translateX(24px)}}@keyframes saved-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}@keyframes saved-fade{from{opacity:.3}to{opacity:1}}.animated-dot{animation:saved-pulse 600ms linear infinite alternate}.nested-animated-icon{animation:saved-spin 900ms linear infinite}.hover-animation-card:hover .hover-animated-dot{animation:saved-pulse 600ms linear infinite alternate}.hover-transition-dot{transition:transform 200ms linear}.hover-animation-card:hover .hover-transition-dot{transform:translateX(24px)}.self-hover-child:hover{animation:saved-fade 600ms linear infinite alternate}</style></head><body><main><h1 id="title">LiberNote fixture</h1><p id="copy">Selectable text for a native long press.</p><button id="native-action" onclick="this.dataset.taps = String(Number(this.dataset.taps || 0) + 1)">Native action</button><div id="dynamic-mount"><section class="original-shell"><article data-testid="dynamic-card" style="box-sizing:border-box;width:360px;padding:18px;border:2px solid rgb(20,30,40);background:rgb(245,248,255);font-family:Arial,sans-serif"><h2 style="margin:0 0 8px">Dynamic lesson</h2><p style="margin:0">This element can disappear and return.</p></article></section></div><article data-testid="resizing-card" style="box-sizing:border-box;width:${resizingFixture ? 240 : 360}px;height:120px;padding:12px">Late layout card</article><article data-testid="interactive-card" style="box-sizing:border-box;width:360px;padding:18px"><details><summary>Show saved details</summary><p>Interactive snapshot content</p></details></article><article data-testid="animated-card" style="box-sizing:border-box;width:360px;height:100px;padding:18px"><div class="animated-dot" style="width:24px;height:24px;background:rgb(111,125,255);border-radius:50%"></div><section><span class="nested-animated-icon" style="display:block;width:18px;height:18px;background:rgb(255,120,80)"></span></section></article><article class="hover-animation-card" data-testid="hover-animation-card" style="box-sizing:border-box;width:360px;height:130px;padding:18px"><div class="hover-animated-dot" style="width:24px;height:24px;background:rgb(115,237,96);border-radius:50%"></div><div class="hover-transition-dot" style="width:24px;height:24px;background:rgb(245,245,87);border-radius:50%"></div><div class="self-hover-child" style="width:24px;height:24px;background:rgb(80,160,255);border-radius:50%"></div></article></main>${resizingFixture ? `<script>setTimeout(() => { document.querySelector('[data-testid="resizing-card"]').style.width = '360px'; }, 900);</script>` : ''}</body></html>`);
+    response.end(`<!doctype html><html><head><style>@keyframes saved-pulse{from{opacity:.2;transform:translateX(0)}to{opacity:1;transform:translateX(24px)}}@keyframes saved-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}@keyframes saved-fade{from{opacity:.3}to{opacity:1}}.animated-dot{animation:saved-pulse 600ms linear infinite alternate}.nested-animated-icon{animation:saved-spin 900ms linear infinite}.hover-animation-card:hover .hover-animated-dot{animation:saved-pulse 600ms linear infinite alternate}.hover-transition-dot{transition:transform 200ms linear}.hover-animation-card:hover .hover-transition-dot{transform:translateX(24px)}.self-hover-child:hover{animation:saved-fade 600ms linear infinite alternate}</style></head><body><main><h1 id="title">LiberNote fixture</h1><h2 id="wrapped-heading" style="position:absolute;left:420px;top:16px;width:260px;pointer-events:none;font:700 32px/1.05 Arial,sans-serif">A single heading element wrapping across several lines for selection</h2><p id="copy">Selectable text for a native long press.</p><button id="native-action" onclick="this.dataset.taps = String(Number(this.dataset.taps || 0) + 1)">Native action</button><div id="dynamic-mount"><section class="original-shell"><article data-testid="dynamic-card" style="box-sizing:border-box;width:360px;padding:18px;border:2px solid rgb(20,30,40);background:rgb(245,248,255);font-family:Arial,sans-serif"><h2 style="margin:0 0 8px">Dynamic lesson</h2><p style="margin:0">This element can disappear and return.</p></article></section></div><article data-testid="resizing-card" style="box-sizing:border-box;width:${resizingFixture ? 240 : 360}px;height:120px;padding:12px">Late layout card</article><article data-testid="interactive-card" style="box-sizing:border-box;width:360px;padding:18px"><details><summary>Show saved details</summary><p>Interactive snapshot content</p></details></article><article data-testid="animated-card" style="box-sizing:border-box;width:360px;height:100px;padding:18px"><div class="animated-dot" style="width:24px;height:24px;background:rgb(111,125,255);border-radius:50%"></div><section><span class="nested-animated-icon" style="display:block;width:18px;height:18px;background:rgb(255,120,80)"></span></section></article><article class="hover-animation-card" data-testid="hover-animation-card" style="box-sizing:border-box;width:360px;height:130px;padding:18px"><div class="hover-animated-dot" style="width:24px;height:24px;background:rgb(115,237,96);border-radius:50%"></div><div class="hover-transition-dot" style="width:24px;height:24px;background:rgb(245,245,87);border-radius:50%"></div><div class="self-hover-child" style="width:24px;height:24px;background:rgb(80,160,255);border-radius:50%"></div></article></main>${resizingFixture ? `<script>setTimeout(() => { document.querySelector('[data-testid="resizing-card"]').style.width = '360px'; }, 900);</script>` : ''}</body></html>`);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -158,6 +158,175 @@ test('preserves the original two-layer element-selection UX', async () => {
   if (process.env.LIBERNOTE_CONTENT_DESKTOP_CAPTURE) {
     await page.screenshot({path: process.env.LIBERNOTE_CONTENT_DESKTOP_CAPTURE, animations: 'disabled'});
   }
+});
+
+test('keeps every wrapped heading line as an irregular text preselection segment', async () => {
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+
+  const sourceRects = await page.locator('#wrapped-heading').evaluate(element => {
+    const range = document.createRange();
+    range.setStart(element.firstChild, 2);
+    range.setEnd(element.firstChild, element.firstChild.length - 3);
+    const rects = [...range.getClientRects()].map(({x, y, width, height}) => ({x, y, width, height}));
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+    return rects;
+  });
+  expect(sourceRects.length).toBeGreaterThan(1);
+  await page.locator('#wrapped-heading').dispatchEvent('mouseup');
+
+  const renderedRects = await page.locator('#libernote-paint-layer .TextGroup rect').evaluateAll(rects => (
+    rects.map(rect => ({
+      x: Number(rect.getAttribute('x')),
+      y: Number(rect.getAttribute('y')),
+      width: Number(rect.getAttribute('width')),
+      height: Number(rect.getAttribute('height')),
+    }))
+  ));
+  expect(renderedRects).toEqual(sourceRects);
+});
+
+test('merges horizontally overlapping inline text fragments on the same visual line', async () => {
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+
+  const sourceRects = await page.locator('[data-testid="dynamic-card"] p').evaluate(element => {
+    element.innerHTML = '<span style="font-size:36px;line-height:40px">Large text</span><span style="display:inline-block;margin-left:-28px;font-size:14px;line-height:16px">overlap</span>';
+    const range = document.createRange();
+    range.setStart(element.firstElementChild.firstChild, 0);
+    range.setEnd(element.lastElementChild.firstChild, element.lastElementChild.firstChild.length);
+    const rects = [...range.getClientRects()].map(({x, y, width, height}) => ({x, y, width, height}));
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+    return rects;
+  });
+  expect(sourceRects.length).toBe(2);
+  expect(sourceRects[0].x + sourceRects[0].width).toBeGreaterThan(sourceRects[1].x);
+  await page.locator('[data-testid="dynamic-card"] p').dispatchEvent('mouseup');
+
+  await expect(page.locator('#libernote-paint-layer .TextGroup rect')).toHaveCount(1);
+});
+
+test('keeps a completed text range selected while the pointer stays inside its dynamic box', async () => {
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+
+  const paragraph = page.locator('[data-testid="dynamic-card"] p');
+  await paragraph.evaluate(element => {
+    element.innerHTML = 'Prefix <span data-testid="range-child">inside child</span> suffix';
+    const range = document.createRange();
+    range.setStart(element.firstChild, 0);
+    range.setEnd(element.lastChild, element.lastChild.length);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+  });
+  await paragraph.dispatchEvent('mouseup');
+
+  const coarseBox = page.locator('#libernote-paint-layer .selected-rect');
+  const textSegments = page.locator('#libernote-paint-layer .TextGroup rect');
+  const initialBox = await coarseBox.evaluate(rect => ({
+    x: Number(rect.getAttribute('x')),
+    y: Number(rect.getAttribute('y')),
+    width: Number(rect.getAttribute('width')),
+    height: Number(rect.getAttribute('height')),
+  }));
+  const initialSegmentCount = await textSegments.count();
+  expect(initialSegmentCount).toBeGreaterThan(0);
+
+  await page.locator('[data-testid="range-child"]').hover();
+  await page.waitForTimeout(80);
+  await expect.poll(() => coarseBox.evaluate((rect, original) => {
+    const current = {
+      x: Number(rect.getAttribute('x')),
+      y: Number(rect.getAttribute('y')),
+      width: Number(rect.getAttribute('width')),
+      height: Number(rect.getAttribute('height')),
+    };
+    return current.x <= original.x
+      && current.y <= original.y
+      && current.x + current.width >= original.x + original.width
+      && current.y + current.height >= original.y + original.height;
+  }, initialBox)).toBe(true);
+  await expect(textSegments).toHaveCount(initialSegmentCount);
+
+  await page.mouse.move(initialBox.x + initialBox.width + 50, initialBox.y + initialBox.height / 2);
+  await expect(textSegments).toHaveCount(0);
+});
+
+test('scales and moves the preselection glow with the active box', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+
+  const target = page.locator('[data-testid="dynamic-card"]');
+  await target.hover({position: {x: 36, y: 32}});
+  const targetBox = await target.boundingBox();
+  const glow = page.locator('#libernote-paint-layer [data-selection-cursor-glow="true"]');
+  const gradient = page.locator('#libernote-preselection-cursor-glow');
+  await expect(glow).toBeVisible();
+  const firstTransform = await gradient.getAttribute('gradientTransform');
+  const scale = firstTransform.match(/scale\(([^ ]+) ([^)]+)\)/).slice(1).map(Number);
+  const activeBox = await glow.evaluate(node => ({width: Number(node.getAttribute('width')), height: Number(node.getAttribute('height'))}));
+  expect(scale[0]).toBeCloseTo(Math.min(Math.max(activeBox.width * 0.42, 72), 300), 0);
+  expect(scale[1]).toBeCloseTo(Math.min(Math.max(activeBox.height * 0.78, 64), 220), 0);
+  expect(firstTransform).toContain('rotate(-12)');
+  const specularGlow = page.locator('#libernote-paint-layer [data-selection-specular-glow="true"]');
+  const specularGradient = page.locator('#libernote-preselection-specular-glow');
+  await expect(specularGlow).toBeVisible();
+  await expect(specularGradient).toHaveAttribute('gradientTransform', /rotate\(-18\).*scale/);
+
+  await page.mouse.move(targetBox.x + 180, targetBox.y + 32);
+  await expect.poll(() => gradient.getAttribute('gradientTransform')).not.toEqual(firstTransform);
+});
+
+test('renders a diffused edge glow around the preselection box', async () => {
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+  await page.locator('[data-testid="dynamic-card"]').hover({position: {x: 36, y: 32}});
+
+  const edgeGlow = page.locator('#libernote-paint-layer .selected-rect-glow');
+  await expect(edgeGlow).toBeVisible();
+  await expect(edgeGlow).toHaveAttribute('filter', 'url(#libernote-preselection-edge-glow)');
+  const blur = page.locator('#libernote-preselection-edge-glow feGaussianBlur');
+  await expect(blur).toHaveAttribute('stdDeviation', /[3-9]/);
+});
+
+test('starts dismissing the edge glow and outer box together on scroll', async () => {
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+  await page.locator('[data-testid="dynamic-card"]').hover({position: {x: 36, y: 32}});
+
+  const outerBox = page.locator('#libernote-paint-layer .selected-rect');
+  const edgeGlow = page.locator('#libernote-paint-layer .selected-rect-glow');
+  await page.mouse.wheel(0, 80);
+  await expect(outerBox).toHaveClass(/slideDownToOut/);
+  await expect(edgeGlow).toHaveClass(/slideDownToOut/);
 });
 
 test('restores valid notes and repairs a dangling page index', async () => {
@@ -355,6 +524,9 @@ test('creates and focuses a colored element note by dragging the touch palette',
     const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
     return Object.values(items).find(value => value?.type === 'element' && value?.anchor?.attributes?.['data-testid'] === 'dynamic-card')?.style;
   }).toBe('blue');
+  await expect.poll(() => page.locator('[data-testid="dynamic-card"]').evaluate(element => (
+    getComputedStyle(element, '::after').content.includes('data-comment-accent')
+  ))).toBe(false);
 
   await textEditor.fill('触屏笔记');
   await textEditor.press('Enter');
@@ -362,6 +534,10 @@ test('creates and focuses a colored element note by dragging the touch palette',
     const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
     return Object.values(items).find(value => value?.type === 'element' && value?.anchor?.attributes?.['data-testid'] === 'dynamic-card')?.comment;
   }).toBe('触屏笔记');
+  await expect.poll(() => page.locator('[data-testid="dynamic-card"]').evaluate(element => {
+    const content = getComputedStyle(element, '::after').content;
+    return content.includes('data-comment-accent') && content.includes("stroke-width='3'");
+  })).toBe(true);
 
   await expect(mobileEditor).toHaveCount(0);
   const notePin = interactLayer.getByRole('button', {name: '查看笔记'});
@@ -423,6 +599,95 @@ test('creates and focuses a colored element note by dragging the touch palette',
   expect(pageErrors).toEqual([]);
 });
 
+test('does not restart other note animations when creating or recoloring a note', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.set({
+    '127.0.0.1/': {notelist: ['existing-note']},
+    'existing-note': {
+      type: 'element',
+      noteid: 'existing-note',
+      style: 'blue',
+      comment: '已有笔记',
+      cssSelector: '#title',
+      pathname: '/',
+      hostname: '127.0.0.1',
+    },
+  }, resolve)));
+
+  const page = await context.newPage();
+  await page.setViewportSize({width: 390, height: 844});
+  const devtools = await context.newCDPSession(page);
+  await devtools.send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 5});
+  await page.goto(baseUrl);
+  await expect.poll(() => page.locator('#title').evaluate(element => (
+    getComputedStyle(element, '::after').content !== 'none'
+  ))).toBe(true);
+  await page.waitForTimeout(200);
+  await page.evaluate(() => {
+    window.__existingNoteAnimationStarts = [];
+    document.querySelector('#title').addEventListener('animationstart', event => {
+      window.__existingNoteAnimationStarts.push({
+        animationName: event.animationName,
+        pseudoElement: event.pseudoElement,
+      });
+    });
+  });
+
+  const palette = page.locator('#libernote-interact-layer [data-testid="libernote-touch-palette"]');
+  const blue = palette.locator('[data-color="blue"]');
+  const target = page.locator('[data-testid="dynamic-card"]');
+  const targetBox = await target.boundingBox();
+  const targetPoint = {x: targetBox.x + 4, y: targetBox.y + 4};
+  await blue.evaluate(dot => {
+    const rect = dot.getBoundingClientRect();
+    dot.dispatchEvent(new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 31,
+      pointerType: 'touch',
+      isPrimary: true,
+      buttons: 1,
+      clientX: rect.left + rect.width / 2,
+      clientY: rect.top + rect.height / 2,
+    }));
+  });
+  await page.evaluate(point => {
+    window.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 31,
+      pointerType: 'touch',
+      isPrimary: true,
+      buttons: 1,
+      clientX: point.x,
+      clientY: point.y,
+    }));
+  }, targetPoint);
+  await page.evaluate(point => {
+    window.dispatchEvent(new PointerEvent('pointerup', {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 31,
+      pointerType: 'touch',
+      isPrimary: true,
+      clientX: point.x,
+      clientY: point.y,
+    }));
+  }, targetPoint);
+  const editor = page.locator('#libernote-interact-layer .libernote-editor-buttons-touch');
+  await expect(editor).toBeVisible();
+  await page.waitForTimeout(200);
+  const afterCreate = await page.evaluate(() => window.__existingNoteAnimationStarts);
+  await page.evaluate(() => { window.__existingNoteAnimationStarts = []; });
+
+  await editor.getByRole('button', {name: '新绿'}).click();
+  await page.waitForTimeout(200);
+  const afterRecolor = await page.evaluate(() => window.__existingNoteAnimationStarts);
+
+  expect({afterCreate, afterRecolor}).toEqual({afterCreate: [], afterRecolor: []});
+});
+
 test('leaves ordinary touch interaction entirely to the page', async () => {
   const page = await context.newPage();
   await page.setViewportSize({width: 390, height: 844});
@@ -471,7 +736,21 @@ test('keeps native long-press text selection independent from element preselecti
   await expect.poll(() => page.evaluate(() => window.getSelection().toString())).toBe('Selectable text');
   const textNoteAction = page.locator('#libernote-interact-layer').getByRole('button', {name: '创建笔记'});
   await expect(textNoteAction).toBeVisible();
-  await expect(page.locator('#libernote-paint-layer .selected-rect')).toHaveCount(0);
+  const touchTextPreselection = page.locator('#libernote-paint-layer .selected-rect');
+  await expect(touchTextPreselection).toHaveCount(1);
+  await expect(touchTextPreselection).toHaveAttribute('opacity', '1');
+  const initialPreselectionWidth = Number(await touchTextPreselection.getAttribute('width'));
+
+  await page.locator('#copy').evaluate(element => {
+    const range = window.getSelection().getRangeAt(0);
+    const finalOffset = element.firstChild.length;
+    for(let offset = range.endOffset + 1; offset <= finalOffset; offset++){
+      range.setEnd(element.firstChild, offset);
+      document.dispatchEvent(new Event('selectionchange'));
+    }
+  });
+  await expect.poll(async () => Number(await touchTextPreselection.getAttribute('width')))
+    .toBeGreaterThan(initialPreselectionWidth);
 
   await page.evaluate(() => {
     window.getSelection().removeAllRanges();
@@ -511,6 +790,9 @@ test('keeps native long-press text selection independent from element preselecti
     const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
     return Object.values(items).some(value => value?.type === 'range' && value?.style === 'default');
   }).toBe(true);
+  await expect.poll(() => page.locator('#copy').evaluate(element => (
+    getComputedStyle(element, '::after').content.includes('data-comment-accent')
+  ))).toBe(false);
   await expect(page.locator('#libernote-interact-layer .trigger-area')).toHaveCount(0);
 
   const rangeEditor = page.locator('#libernote-interact-layer .libernote-editor-buttons-touch');
@@ -518,6 +800,9 @@ test('keeps native long-press text selection independent from element preselecti
   const rangeTextEditor = rangeEditor.getByRole('textbox', {name: '笔记内容'});
   await rangeTextEditor.fill('长按文本笔记');
   await rangeTextEditor.press('Enter');
+  await expect.poll(() => page.locator('#copy').evaluate(element => (
+    getComputedStyle(element, '::after').content.includes('data-comment-accent')
+  ))).toBe(true);
   const rangePin = page.locator('#libernote-interact-layer').getByRole('button', {name: '查看笔记'});
   await expect(rangePin).toBeVisible();
   await rangePin.click();

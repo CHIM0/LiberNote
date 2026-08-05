@@ -31,7 +31,7 @@ function isDark(element){
 // className: 图形类名，此处用来控制图形动画
 // element： 需要包裹的元素
 // darkmode: 是否黑夜模式，boolean
-function Rect({element,className,opacity,translate, pointPosition}) {
+function Rect({element,className,opacity,translate, pointPosition, showCursorGlow = true}) {
     if(element == null) return;
     const staticWithElement = useMemo(()=>{
         let shape = element.getBoundingClientRect();
@@ -50,19 +50,70 @@ function Rect({element,className,opacity,translate, pointPosition}) {
     }
     const stroke = staticWithElement.darkmode ? 'rgba(198,207,255,0.98)' : 'rgba(98,116,245,0.98)';
     const fill = staticWithElement.darkmode ? 'rgba(164,177,255,0.16)' : 'rgba(98,116,245,0.10)';
+    const glowColor = staticWithElement.darkmode ? '#dce2ff' : '#7184ff';
+    const diffuseRadiusX = Math.min(Math.max(rectShape.width * 0.42, 72), 300);
+    const diffuseRadiusY = Math.min(Math.max(rectShape.height * 0.78, 64), 220);
+    const specularRadiusX = Math.min(Math.max(rectShape.width * 0.22, 56), 160);
+    const specularRadiusY = Math.min(Math.max(rectShape.height * 0.34, 28), 72);
+    const specularOffsetX = Math.min(Math.max(rectShape.width * 0.04, 10), 22);
+    const specularOffsetY = Math.min(Math.max(rectShape.height * 0.07, 8), 18);
+    const edgeGlowBlur = Math.min(Math.max(staticWithElement.min / 16, 3.5), 7.5);
+    const edgeGlowBleed = edgeGlowBlur * 4 + 4;
+    const edgeGlowOpacity = staticWithElement.darkmode ? 0.42 : 0.32;
     const radius = Math.min(Math.max(staticWithElement.min/8, 8), 16);
     return (<>
+        <defs>
+            <filter
+                id="libernote-preselection-edge-glow"
+                filterUnits="userSpaceOnUse"
+                x={rectShape.x - edgeGlowBleed}
+                y={rectShape.y - edgeGlowBleed}
+                width={rectShape.width + edgeGlowBleed * 2}
+                height={rectShape.height + edgeGlowBleed * 2}
+                colorInterpolationFilters="sRGB"
+            >
+                <feGaussianBlur in="SourceGraphic" stdDeviation={edgeGlowBlur}/>
+            </filter>
+            <radialGradient
+                id="libernote-preselection-cursor-glow"
+                gradientUnits="userSpaceOnUse"
+                cx="0"
+                cy="0"
+                r="1"
+                gradientTransform={`translate(${pointPosition.x} ${pointPosition.y}) rotate(-12) scale(${diffuseRadiusX} ${diffuseRadiusY})`}
+            >
+                <stop offset="0" stopColor="#ffffff" stopOpacity={staticWithElement.darkmode ? 0.18 : 0.16}/>
+                <stop offset="0.24" stopColor="#cfd7ff" stopOpacity={staticWithElement.darkmode ? 0.15 : 0.11}/>
+                <stop offset="0.60" stopColor={glowColor} stopOpacity={staticWithElement.darkmode ? 0.07 : 0.04}/>
+                <stop offset="1" stopColor={glowColor} stopOpacity="0"/>
+            </radialGradient>
+            <radialGradient
+                id="libernote-preselection-specular-glow"
+                gradientUnits="userSpaceOnUse"
+                cx="0"
+                cy="0"
+                r="1"
+                gradientTransform={`translate(${pointPosition.x - specularOffsetX} ${pointPosition.y - specularOffsetY}) rotate(-18) scale(${specularRadiusX} ${specularRadiusY})`}
+            >
+                <stop offset="0" stopColor="#ffffff" stopOpacity={staticWithElement.darkmode ? 0.34 : 0.46}/>
+                <stop offset="0.20" stopColor="#ffffff" stopOpacity={staticWithElement.darkmode ? 0.24 : 0.30}/>
+                <stop offset="0.52" stopColor="#eef1ff" stopOpacity={staticWithElement.darkmode ? 0.11 : 0.13}/>
+                <stop offset="1" stopColor="#eef1ff" stopOpacity="0"/>
+            </radialGradient>
+        </defs>
         <rect
-            className="selected-rect-glow"
+            className={`selected-rect-glow ${className}`}
             opacity={opacity}
-            width={rectShape.width + 6}
-            height={rectShape.height + 6}
-            x={rectShape.x - 3}
-            y={rectShape.y - 3}
+            width={rectShape.width + 4}
+            height={rectShape.height + 4}
+            x={rectShape.x - 2}
+            y={rectShape.y - 2}
             fill="none"
-            rx={radius + 3}
-            strokeWidth={6}
+            rx={radius + 2}
+            strokeWidth={3}
             stroke={stroke}
+            filter="url(#libernote-preselection-edge-glow)"
+            style={{'--libernote-edge-glow-opacity': edgeGlowOpacity}}
         />
         <rect
             className={`selected-rect ${className}`} 
@@ -76,6 +127,28 @@ function Rect({element,className,opacity,translate, pointPosition}) {
             strokeWidth={1.5}
             stroke={stroke}>
         </rect>
+        {showCursorGlow && <rect
+                className={`selected-rect-cursor-glow ${className}`}
+                data-selection-cursor-glow="true"
+                opacity={opacity}
+                width={rectShape.width}
+                height={rectShape.height}
+                x={rectShape.x}
+                y={rectShape.y}
+                fill="url(#libernote-preselection-cursor-glow)"
+                rx={radius}
+            />}
+        {showCursorGlow && <rect
+                className={`selected-rect-specular-glow ${className}`}
+                data-selection-specular-glow="true"
+                opacity={opacity}
+                width={rectShape.width}
+                height={rectShape.height}
+                x={rectShape.x}
+                y={rectShape.y}
+                fill="url(#libernote-preselection-specular-glow)"
+                rx={radius}
+            />}
     </>
     )
 }

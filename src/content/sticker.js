@@ -320,7 +320,6 @@ class Sticker {
                     z-index: 0;
                     transform: translate(${rectShape.x - targetRect.x+shift.X}px,${-rectShape.height-3+shift.Y}px);
                     pointer-events: none;
-                    animation: 0.15s ease-out 0s 1 both slideIn;
                 }
             `;
         }
@@ -337,7 +336,6 @@ class Sticker {
                     z-index: 0;
                     transform: translate(${-paddingLeft+shift.X}px,${-rectShape.height+paddingBottom+shift.Y}px);
                     pointer-events: none;
-                    animation: 0.15s ease-out 0s 1 both slideIn;
                 }
             `;
         }
@@ -355,7 +353,6 @@ class Sticker {
                     z-index: 0;
                     transform: translate(${-paddingLeft+shift.X}px,${-paddingTop+shift.Y-lineheight}px);
                     pointer-events: none;
-                    animation: 0.15s ease-out 0s 1 both slideIn;
                 }
             `;
         }
@@ -372,7 +369,6 @@ class Sticker {
                     z-index: 0;
                     transform: translate(${-paddingLeft+shift.X}px,${paddingBottom+shift.Y}px);
                     pointer-events: none;
-                    animation: 0.15s ease-out 0s 1 both slideIn;
                 }
             `;
         }
@@ -390,12 +386,26 @@ class Sticker {
                     z-index: 0;
                     transform: translate(${-paddingLeft+shift.X}px,${-rectShape.height+paddingBottom+shift.Y}px);
                     pointer-events: none;
-                    animation: 0.15s ease-out 0s 1 both slideIn;
                 }
             `;
-            return true;
         }
+        this.animateSticker(element);
         return true;
+    }
+    animateSticker(element){
+        if(typeof element.animate !== 'function') return;
+        try{
+            element.animate([
+                {opacity:0},
+                {opacity:1},
+            ],{
+                duration:150,
+                easing:'ease-out',
+                pseudoElement:'::after',
+            });
+        }catch(_error){
+            // Older browsers still get the updated note without an entrance animation.
+        }
     }
     createComplexSvg(element){
         let dataHeader = "data:image/svg+xml;utf8,";
@@ -443,13 +453,23 @@ class Sticker {
     }
     createSvgUrl(shift, element, stylename="default", hasComment=false){
         let shape = element.getBoundingClientRect();
-        const marker = this.createNoteMarker(4-shift.X, 4-shift.Y, stylename, hasComment);
-        let svgUrl = `<rect width='${shape.width}' height='${shape.height}' x='${0-shift.X}' y='${0-shift.Y}' fill='${getStyle(stylename)}' stroke='${getSolidStyle(stylename)}' stroke-opacity='0.28' stroke-width='1' rx='10'/>${marker}`;
+        const x = 0-shift.X;
+        const y = 0-shift.Y;
+        const commentAccent = this.createCommentAccent(x, y, shape.width, stylename, hasComment);
+        let svgUrl = `<rect width='${shape.width}' height='${shape.height}' x='${x}' y='${y}' fill='${getStyle(stylename)}' stroke='${getSolidStyle(stylename)}' stroke-opacity='0.28' stroke-width='1' rx='10'/>${commentAccent}`;
         return svgUrl;
     }
-    createNoteMarker(x, y, stylename="default", hasComment=false){
+    createCommentAccent(x, y, width, stylename="default", hasComment=false){
+        if(!hasComment || !Number.isFinite(width)) return '';
+        const inset = Math.min(30, Math.max(6, width*0.085));
+        const availableWidth = width-(inset*2);
+        if(availableWidth < 6) return '';
+        const accentWidth = Math.min(48, Math.max(10, width*0.13), availableWidth);
+        const endX = x+width-inset;
+        const startX = endX-accentWidth;
+        const accentY = y+1.5;
         const color = getSolidStyle(stylename);
-        return `<g transform='translate(${x} ${y})'><rect width='18' height='18' rx='7' fill='white' fill-opacity='0.90' stroke='${color}' stroke-width='1.5'/><circle cx='9' cy='9' r='4.2' fill='${color}' fill-opacity='${hasComment?1:.58}'/><circle cx='7.5' cy='7.5' r='1.25' fill='white' fill-opacity='0.72'/></g>`;
+        return `<line data-comment-accent='true' x1='${startX}' y1='${accentY}' x2='${endX}' y2='${accentY}' stroke='${color}' stroke-width='3' stroke-linecap='round'/>`;
     }
     // 创建文本框svg
     createSvgsUrl(shift, range, mounted, stylename="default", hasComment=false){
@@ -462,13 +482,17 @@ class Sticker {
         let rectsSvg = Array.prototype.reduce.call(minrects,(
             (pre,element) => pre + `<rect x='${element.x-shape.x-shift.X}' y='${element.y-shape.y-shift.Y}' width='${element.width}' height='${element.height}' fill='${getStyle(stylename)}' rx='5'></rect>`
         ),'')
-        const marker = this.createNoteMarker(
-            minrects[0].x-shape.x+3-shift.X,
-            minrects[0].y-shape.y+3-shift.Y,
+        const accentRect = minrects.reduce((topmost, rect) => (
+            rect.y < topmost.y || (rect.y === topmost.y && rect.x > topmost.x) ? rect : topmost
+        ));
+        const commentAccent = this.createCommentAccent(
+            accentRect.x-shape.x-shift.X,
+            accentRect.y-shape.y-shift.Y,
+            accentRect.width,
             stylename,
             hasComment,
         );
-        return `<g>${rectsSvg}${marker}</g>`;
+        return `<g>${rectsSvg}${commentAccent}</g>`;
     }
     stickElement(element, stylename="default"){
         // 创建新的nanoid

@@ -1,6 +1,7 @@
 import React, {
     useState,
     useEffect,
+    useRef,
 } from 'react';
 import "./Animation.scss";
 import Rect from "./Rect"
@@ -10,6 +11,7 @@ function ElementSelector() {
     const [isOpen, setIsOpen] = useState(false);
     const [isTouchSelecting, setIsTouchSelecting] = useState(false);
     const [textSelected, setTextSelected] = useState(false);
+    const textSelectedRef = useRef(false);
     const [curSelected, setCurSelected] = useState(null);
     const [classes, setClasses] = useState("");
     const [opacity, setOpacity] = useState(0);
@@ -48,6 +50,8 @@ function ElementSelector() {
         // 重置选中元素
         setCurSelected(null);
         setIsTouchSelecting(false);
+        textSelectedRef.current = false;
+        setTextSelected(false);
         cur = null;
         // 重置辅助变量
         isWheeling = false;
@@ -100,7 +104,7 @@ function ElementSelector() {
                 return;
             }
             // 若当前有选中内容，且此内容不在当前元素内部只设置下一个要选中的元素，不立即渲染，等候鼠标移出maxshape
-            if(isInside(cur, e.target) && cur != e.target && textSelected == false){
+            if(isInside(cur, e.target) && cur != e.target && textSelectedRef.current == false){
                 changeCurSelector(e.target)
             }else{
                 next = e.target;
@@ -177,7 +181,8 @@ function ElementSelector() {
                         else if(cur instanceof Element) changeCurSelector(cur.parentElement);
                     }
                     eventBus.emit('clearTextRects');
-                    if(textSelected == true){
+                    if(textSelectedRef.current == true){
+                        textSelectedRef.current = false;
                         setTextSelected(false);
                         eventBus.emit('clearTextRects');
                     }
@@ -199,6 +204,7 @@ function ElementSelector() {
         const changeRectHandler = ({rect})=>{
             // 此时的rect是个range对象
             changeCurSelector(rect);
+            textSelectedRef.current = true;
             setTextSelected(true);
             // restart();
             // 让mouseOverHandler
@@ -207,6 +213,7 @@ function ElementSelector() {
             if (!(element instanceof Element)) return;
             setIsTouchSelecting(true);
             setClasses('slideIn');
+            textSelectedRef.current = false;
             setTextSelected(false);
             setPointPosition(pointer);
             if (cur !== element) changeCurSelector(element, {notify: false});
@@ -246,7 +253,6 @@ function ElementSelector() {
     },[])
     useEffect(() => {
         if(!isOpen) return;
-        setTextSelected(false);
         let removeWheelHandler = addWheelHandler();
         let removeMouseOverHandler = addMouseOverHandler();
         let removeMouseMoveHandler = addMouseMoveHandler();

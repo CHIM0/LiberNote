@@ -1,4 +1,4 @@
-// Merge overlapping client rectangles into the same shapes used by the legacy renderer.
+// Merge adjacent fragments on the same visual line without collapsing wrapped lines.
 function mergeAll(array) {
     let newArr, didMerge, i;
     sort(array);
@@ -38,22 +38,28 @@ function intersects(r1, r2) {
     if (!r2) {
         return false;
     }
-    let b = 0;
-    return !(r2.x > r1.x + r1.width+b
-        || r2.x + r2.width+b < r1.x
-        || r2.y > r1.y + r1.height+b
-        || r2.y + r2.height+b < r1.y
-    );
+    const center1 = r1.y + r1.height / 2;
+    const center2 = r2.y + r2.height / 2;
+    const smallerHeight = Math.min(r1.height, r2.height);
+    const sameLineTolerance = Math.max(1, smallerHeight / 2);
+    const verticalOverlap = Math.max(0, Math.min(r1.y + r1.height, r2.y + r2.height) - Math.max(r1.y, r2.y));
+    const hasSignificantVerticalOverlap = verticalOverlap >= smallerHeight * 0.25;
+    const isSameVisualLine = Math.abs(center1 - center2) <= sameLineTolerance || hasSignificantVerticalOverlap;
+    const overlapsHorizontally = !(r2.x > r1.x + r1.width
+        || r2.x + r2.width < r1.x);
+    return isSameVisualLine && overlapsHorizontally;
 }
 
 function merge(r1, r2) {
-    const width = r1.x > r2.x ? r1.x - r2.x + r1.width : r2.x - r1.x + r2.width;
-    const height = r1.y > r2.y ? r1.y - r2.y + r1.height : r2.y - r1.y + r2.height;
+    const left = Math.min(r1.x, r2.x);
+    const top = Math.min(r1.y, r2.y);
+    const right = Math.max(r1.x + r1.width, r2.x + r2.width);
+    const bottom = Math.max(r1.y + r1.height, r2.y + r2.height);
     return {
-        x: Math.min(r1.x, r2.x),
-        y: Math.min(r1.y, r2.y),
-        width: width,
-        height: height
+        x: left,
+        y: top,
+        width: right - left,
+        height: bottom - top
     }
 }
 
