@@ -38,4 +38,22 @@ describe('validateBackup', () => {
 
         expect(() => validateBackup(broken)).toThrow('笔记 note-1 的类型无效');
     });
+
+    it('rejects a note with a non-string comment', () => {
+        const broken = {
+            ...validBackup,
+            'note-1': {...validBackup['note-1'], comment: 42},
+        };
+
+        expect(() => validateBackup(broken)).toThrow('笔记 note-1 的 comment 格式错误');
+    });
+
+    it('accepts a note with a rich-text string comment', () => {
+        const rich = {
+            ...validBackup,
+            'note-1': {...validBackup['note-1'], comment: '<p>Hi <strong>there</strong></p>'},
+        };
+
+        expect(validateBackup(rich)).toBe(rich);
+    });
 });

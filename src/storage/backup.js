@@ -32,6 +32,9 @@ function validateBackup(data) {
                 if (!['element', 'range'].includes(note.type)) {
                     throw new Error(`笔记 ${noteId} 的类型无效`);
                 }
+                if ('comment' in note && typeof note.comment !== 'string') {
+                    throw new Error(`笔记 ${noteId} 的 comment 格式错误`);
+                }
             }
         }
     }

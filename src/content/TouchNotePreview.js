@@ -1,12 +1,7 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {NotePencil, PencilSimple, X} from '@phosphor-icons/react';
 import {MARK_COLORS} from './touch';
-
-function noteText(comment) {
-    const container = document.createElement('div');
-    container.innerHTML = comment ?? '';
-    return container.textContent?.trim() ?? '';
-}
+import {CommentContent} from '../components/RichTextEditor';
 
 function targetRect(target) {
     if (target instanceof Range) {
@@ -103,7 +98,7 @@ function TouchNotePreview({notes, activeNote, onOpen, onClose, onEdit}) {
                 />
                 <button type="button" className="libernote-touch-note-preview-close" aria-label="关闭" onClick={onClose}><X size={19} /></button>
             </header>
-            <div className="libernote-touch-note-preview-content">{noteText(activeNote.comment)}</div>
+            <CommentContent html={activeNote.comment} className="libernote-touch-note-preview-content" />
             <button type="button" className="libernote-touch-note-preview-edit" onClick={() => onEdit(activeNote)}>
                 <PencilSimple size={17} aria-hidden="true" />
                 <span>编辑</span>

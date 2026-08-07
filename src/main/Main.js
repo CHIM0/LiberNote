@@ -20,6 +20,8 @@ import {
 import './main.scss';
 import appIcon from '../static/images/icon-128.png';
 import DomSnapshotFrame from './DomSnapshotFrame';
+import RichTextEditor, {CommentContent} from '../components/RichTextEditor';
+import {commentToPlainText, sanitizeCommentHtml} from '../domain/richText';
 import {isValidDomSnapshot} from '../domain/domSnapshot';
 import {NotesStorage} from '../utils';
 
@@ -31,9 +33,7 @@ const COLORS = {
 };
 
 function plainText(value = '') {
-  const container = document.createElement('div');
-  container.innerHTML = value;
-  return container.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  return commentToPlainText(value);
 }
 
 function noteTitle(note) {
@@ -99,7 +99,7 @@ function NoteDetail({note, onChange, onDelete, onCloseMobile}) {
     if (!note) return;
     setDraft({
       title: note.title ?? '',
-      comment: plainText(note.comment),
+      comment: note.comment ?? '',
       tags: Array.isArray(note.tags) ? note.tags : [],
       style: note.style ?? 'default',
     });
@@ -120,7 +120,7 @@ function NoteDetail({note, onChange, onDelete, onCloseMobile}) {
     const nextTags = draft.tags.map(tagValue => tagValue.trim()).filter(Boolean).slice(0, 8);
     await onChange(note.noteid, {
       title: draft.title.trim(),
-      comment: draft.comment,
+      comment: sanitizeCommentHtml(draft.comment),
       tags: [...new Set(nextTags)],
       style: draft.style,
     });
@@ -162,13 +162,15 @@ function NoteDetail({note, onChange, onDelete, onCloseMobile}) {
         </div>
       </div>
 
-      {editing ? <textarea
-        className="comment-editor"
-        aria-label="笔记内容"
+      {editing ? <RichTextEditor
+        className="note-comment-editor"
         value={draft.comment}
+        onChange={comment => setDraft(current => ({...current, comment}))}
+        onSave={save}
         placeholder="写下你的理解、线索或下一步……"
-        onChange={event => setDraft(current => ({...current, comment: event.target.value}))}
-      /> : <p className="note-comment">{plainText(note.comment) || '这条笔记还没有补充内容。'}</p>}
+      /> : commentToPlainText(note.comment)
+        ? <CommentContent html={note.comment} className="note-comment" />
+        : <p className="note-comment">这条笔记还没有补充内容。</p>}
 
       <div className="tag-row" aria-label="笔记标签">
         {(editing ? draft.tags : note.tags ?? []).map((tagValue, index) => <span className="tag-chip" key={`${tagValue}-${index}`}>

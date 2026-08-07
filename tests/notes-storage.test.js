@@ -133,4 +133,17 @@ describe('NotesStorage interface', () => {
         });
         expect(new Date(items['note-1'].updatedAt).toString()).not.toBe('Invalid Date');
     });
+
+    it('persists rich-text comments as strings without flattening', async () => {
+        items['note-1'] = {
+            noteid: 'note-1',
+            type: 'element',
+            comment: 'plain',
+        };
+
+        await NotesStorage.changeNote('note-1', {comment: '<p>重点 <strong>内容</strong></p>'});
+
+        expect(items['note-1'].comment).toBe('<p>重点 <strong>内容</strong></p>');
+        expect(new Date(items['note-1'].updatedAt).toString()).not.toBe('Invalid Date');
+    });
 });

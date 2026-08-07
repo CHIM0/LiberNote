@@ -676,6 +676,16 @@ textarea:focus-visible {
   line-height: 1.6;
 }
 
+.note-comment-editor {
+  width: min(100%, 800px);
+  height: auto;
+  margin: 20px 0 14px;
+
+  .libernote-rich-text-content {
+    min-height: 150px;
+  }
+}
+
 .tag-row {
   display: flex;
   align-items: center;

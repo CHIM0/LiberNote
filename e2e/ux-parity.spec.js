@@ -499,7 +499,7 @@ test('supports notebook search, filters, editing, favorites, and mobile detail n
   await tagInput.fill('性能');
   await tagInput.press('Enter');
   await notebook.getByRole('button', {name: '新绿'}).click();
-  await notebook.getByRole('button', {name: '完成'}).click();
+  await notebook.locator('.detail-actions').getByRole('button', {name: '完成'}).click();
   await expect.poll(async () => {
     const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get('note-cache', resolve)));
     const note = items['note-cache'];
@@ -627,7 +627,7 @@ test('creates and focuses a colored element note by dragging the touch palette',
   ))).toBe(false);
 
   await textEditor.fill('触屏笔记');
-  await textEditor.press('Enter');
+  await textEditor.press('Control+Enter');
   await expect.poll(async () => {
     const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
     return Object.values(items).find(value => value?.type === 'element' && value?.anchor?.attributes?.['data-testid'] === 'dynamic-card')?.comment;
@@ -897,7 +897,7 @@ test('keeps native long-press text selection independent from element preselecti
   await rangeEditor.getByRole('button', {name: '编辑笔记'}).click();
   const rangeTextEditor = rangeEditor.getByRole('textbox', {name: '笔记内容'});
   await rangeTextEditor.fill('长按文本笔记');
-  await rangeTextEditor.press('Enter');
+  await rangeTextEditor.press('Control+Enter');
   await expect.poll(() => page.locator('#copy').evaluate(element => (
     getComputedStyle(element, '::after').content.includes('data-comment-accent')
   ))).toBe(true);
@@ -1176,4 +1176,150 @@ test('preserves parent-driven and self-hover child animations', async () => {
     const Matrix = element.ownerDocument.defaultView.DOMMatrixReadOnly;
     return new Matrix(getComputedStyle(element).transform).m41;
   })).toBeGreaterThan(20);
+});
+
+async function openPageEditorForTitle(page, interactLayer, targetSelector = '#title') {
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+  await page.locator(targetSelector).hover({position: {x: 4, y: 4}});
+  await interactLayer.locator('.libernote-editor-buttons > .libernote-button').click();
+  await interactLayer.getByRole('button', {name: '编辑笔记'}).click();
+  const textEditor = interactLayer.getByRole('textbox', {name: '笔记内容'});
+  await expect(textEditor).toBeVisible();
+  return textEditor;
+}
+
+test('rich text comments round-trip between the page editor and notebook', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  const interactLayer = page.locator('#libernote-interact-layer');
+
+  const textEditor = await openPageEditorForTitle(page, interactLayer);
+  await textEditor.fill('重点内容');
+  await textEditor.evaluate(editor => {
+    const range = document.createRange();
+    range.selectNodeContents(editor);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    editor.focus();
+  });
+  await interactLayer.getByRole('button', {name: '加粗'}).click();
+  await interactLayer.getByRole('button', {name: '插入链接'}).click();
+  await interactLayer.getByRole('textbox', {name: '链接地址'}).fill('https://example.com/docs');
+  await interactLayer.getByRole('button', {name: '添加链接'}).click();
+  await textEditor.press('Enter');
+  await textEditor.pressSequentially('要点一');
+  await interactLayer.getByRole('button', {name: '无序列表'}).click();
+  await textEditor.press('Control+Enter');
+
+  let note;
+  await expect.poll(async () => {
+    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
+    note = Object.values(items).find(value => value?.type === 'element' && value?.comment);
+    return Boolean(/<(b|strong)>/.test(note?.comment ?? '')
+      && note?.comment?.includes('<a href="https://example.com/docs"')
+      && note?.comment?.includes('<ul>'));
+  }).toBe(true);
+  expect(note.comment).toContain('要点一');
+  expect(note.comment).not.toContain('<div');
+
+  const notebook = await context.newPage();
+  await notebook.goto(`chrome-extension://${extensionId}/main.html`);
+  await notebook.getByRole('button', {name: /重点内容/}).click();
+  const commentView = notebook.locator('.note-comment');
+  await expect(commentView.locator('b, strong').first()).toHaveText('重点内容');
+  await expect(commentView.locator('a')).toHaveAttribute('href', 'https://example.com/docs');
+  await expect(commentView.locator('li')).toHaveText('要点一');
+
+  await notebook.getByRole('button', {name: '编辑'}).click();
+  const notebookEditor = notebook.getByRole('textbox', {name: '笔记内容'});
+  await expect(notebookEditor).toBeVisible();
+  await notebookEditor.press('Control+Enter');
+  await expect(notebookEditor).toHaveCount(0);
+
+  const saved = await serviceWorker.evaluate(async () => {
+    const items = await new Promise(resolve => chrome.storage.local.get(null, resolve));
+    return Object.values(items).find(value => value?.comment);
+  });
+  expect(saved.comment).toMatch(/<(b|strong)>/);
+  expect(saved.comment).toContain('<a href="https://example.com/docs"');
+  expect(saved.comment).toContain('<ul>');
+});
+
+test('does not save or duplicate text when Enter is pressed during IME composition', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  const interactLayer = page.locator('#libernote-interact-layer');
+
+  const textEditor = await openPageEditorForTitle(page, interactLayer);
+  await page.keyboard.insertText('中文');
+  await textEditor.evaluate(editor => {
+    editor.dispatchEvent(new CompositionEvent('compositionstart', {bubbles: true}));
+    editor.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'Enter',
+      code: 'Enter',
+      keyCode: 229,
+      which: 229,
+      isComposing: true,
+      bubbles: true,
+      cancelable: true,
+    }));
+  });
+
+  const before = await serviceWorker.evaluate(() => new Promise(resolve => {
+    chrome.storage.local.get(null, items => {
+      resolve(Object.values(items).find(value => value?.type === 'element')?.comment ?? '');
+    });
+  }));
+  expect(before).toBe('');
+  await expect(textEditor).toBeVisible();
+
+  await page.keyboard.insertText('测试');
+  await textEditor.evaluate(editor => {
+    editor.dispatchEvent(new CompositionEvent('compositionend', {bubbles: true}));
+  });
+  await textEditor.press('Control+Enter');
+
+  await expect.poll(async () => {
+    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
+    return Object.values(items).find(value => value?.type === 'element')?.comment;
+  }).toBe('中文测试');
+});
+
+test('sanitizes rich pasted HTML before saving a comment', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  const interactLayer = page.locator('#libernote-interact-layer');
+
+  const textEditor = await openPageEditorForTitle(page, interactLayer);
+  await textEditor.evaluate(editor => {
+    const transfer = new DataTransfer();
+    transfer.setData('text/html', '<p onclick="steal()" style="color:red">safe <script>alert(1)</script>'
+      + '<b>bold</b><a href="javascript:bad()">bad</a><a href="https://ok.example">ok</a></p>');
+    editor.dispatchEvent(new ClipboardEvent('paste', {
+      clipboardData: transfer,
+      bubbles: true,
+      cancelable: true,
+    }));
+  });
+  await textEditor.press('Control+Enter');
+
+  let note;
+  await expect.poll(async () => {
+    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
+    note = Object.values(items).find(value => value?.comment);
+    return Boolean(note?.comment?.includes('<b>bold</b>') && note?.comment?.includes('https://ok.example'));
+  }).toBe(true);
+  expect(note.comment).not.toContain('script');
+  expect(note.comment).not.toContain('onclick');
+  expect(note.comment).not.toContain('style=');
+  expect(note.comment).not.toContain('javascript:');
 });
