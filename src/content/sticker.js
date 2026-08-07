@@ -7,6 +7,11 @@ import { findOffset, createRangeByTextObj } from './sticker/range';
 import { saveElementAsPicWhenIdle } from './sticker/screenshot';
 import { ElementAnchorService } from '../domain/elementAnchor';
 import { captureDomSnapshotWhenIdle } from '../domain/domSnapshot';
+import {
+    resolveLocalBounds,
+    resolveRangeLocalRects,
+    unionLocalRects,
+} from './sticker/positioning';
 import "./Animation.scss"
 // const demo_cssSelectors = {
 //     elementObj: 'stylename',
@@ -42,6 +47,13 @@ class Sticker {
         this.elementResizeWatches = new Map();
         this.elementNotes = new Map();
         this.onNotesChange = onNotesChange;
+        this.layoutCache = new Map();
+        this.fallbackWarnings = new Set();
+        this.layoutRefreshTimer = null;
+        this.layoutRefreshRaf = null;
+        this.layoutMutationObserver = null;
+        this.layoutScrollHandler = null;
+        this.startLayoutRefresh();
         NotesStorage.getCurPageNotes().then(async(notes) => {
             let ranges = []
             for(let note of notes){
@@ -159,6 +171,7 @@ class Sticker {
             const note = this.elementNotes.get(noteid);
             if(!note || !element.isConnected) return;
             this.repaintElement(element, noteid, note.comment, note.style);
+            this.layoutCache.delete(getCssSelector(element));
         });
         observer.observe(element);
         this.elementResizeWatches.set(noteid, observer);
@@ -167,6 +180,100 @@ class Sticker {
         const observer = this.elementResizeWatches.get(noteid);
         if(observer) observer.disconnect();
         this.elementResizeWatches.delete(noteid);
+    }
+    startLayoutRefresh(){
+        if(typeof window === 'undefined' || this.layoutMutationObserver || this.layoutScrollHandler) return;
+        const schedule = () => this.scheduleLayoutRefresh();
+        this.layoutScrollHandler = schedule;
+        window.addEventListener('scroll', schedule, true);
+        window.addEventListener('resize', schedule);
+        window.addEventListener('pagehide', () => this.stopLayoutRefresh(), {once: true});
+        if(typeof MutationObserver === 'undefined') return;
+        this.layoutMutationObserver = new MutationObserver(mutations => {
+            for(const mutation of mutations){
+                const target = mutation.target;
+                if(target?.nodeType !== 1) continue;
+                if(target.id === 'libernote-paint-layer' || target.id === 'libernote-interact-layer') continue;
+                if(target.hasAttribute?.('data-libernote-snapshot-exclude')) continue;
+            }
+            schedule();
+        });
+        if(document.documentElement){
+            this.layoutMutationObserver.observe(document.documentElement, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                characterData: true,
+                attributeFilter: ['style', 'class'],
+            });
+        }
+    }
+    stopLayoutRefresh(){
+        if(this.layoutRefreshTimer !== null){
+            clearTimeout(this.layoutRefreshTimer);
+            this.layoutRefreshTimer = null;
+        }
+        if(this.layoutRefreshRaf !== null && typeof cancelAnimationFrame === 'function'){
+            cancelAnimationFrame(this.layoutRefreshRaf);
+            this.layoutRefreshRaf = null;
+        }
+        if(this.layoutMutationObserver){
+            this.layoutMutationObserver.disconnect();
+            this.layoutMutationObserver = null;
+        }
+        if(this.layoutScrollHandler && typeof window !== 'undefined'){
+            window.removeEventListener('scroll', this.layoutScrollHandler, true);
+            window.removeEventListener('resize', this.layoutScrollHandler);
+            this.layoutScrollHandler = null;
+        }
+    }
+    scheduleLayoutRefresh(){
+        if(this.layoutRefreshTimer !== null) return;
+        this.layoutRefreshTimer = setTimeout(() => {
+            this.layoutRefreshTimer = null;
+            if(this.layoutRefreshRaf !== null) return;
+            const flush = () => {
+                this.layoutRefreshRaf = null;
+                this.refreshLayoutCache();
+            };
+            if(typeof requestAnimationFrame === 'function'){
+                this.layoutRefreshRaf = requestAnimationFrame(flush);
+            }else{
+                flush();
+            }
+        }, 120);
+    }
+    boundsEqual(a, b){
+        if(!a || !b) return a === b;
+        return Math.abs(a.left - b.left) <= 0.5
+            && Math.abs(a.top - b.top) <= 0.5
+            && Math.abs(a.width - b.width) <= 0.5
+            && Math.abs(a.height - b.height) <= 0.5;
+    }
+    refreshLayoutCache(){
+        Object.keys(this.cssSelectors).forEach(cssSelector => {
+            const element = document.querySelector(cssSelector);
+            if(!element || !element.isConnected) return;
+            const entry = this.cssSelectors[cssSelector];
+            if(!entry || (!entry.elementObj && (!entry.textObj || entry.textObj.length === 0))) return;
+            try{
+                const svgContent = this.createComplexSvg(element);
+                const previous = this.layoutCache.get(cssSelector);
+                if(!svgContent.bounds && previous) return;
+                if(!previous || previous.svg !== svgContent.svg || !this.boundsEqual(previous.bounds, svgContent.bounds)){
+                    const style = this.getStyleElement(element);
+                    this.setStyleInner(style, element, svgContent);
+                }
+            }catch(_error){
+                // A stale range or SPA replacement can make one note temporarily unavailable.
+            }
+        });
+    }
+    warnPositioningFallback(element){
+        const cssSelector = getCssSelector(element);
+        if(this.fallbackWarnings.has(cssSelector)) return;
+        this.fallbackWarnings.add(cssSelector);
+        console.warn('[LiberNote] 当前元素布局无法精确换算，标记使用 best-effort 定位。', cssSelector);
     }
     detachElementNote(element, noteid){
         const cssSelector = Object.keys(this.cssSelectors).find(selector => (
@@ -295,18 +402,44 @@ class Sticker {
     }
 
     async setStyleInner(styleElement, element, svgContent){
+        if(svgContent?.bounds){
+            let cssSelector = getCssSelector(element);
+            styleElement.innerHTML = `
+                ${cssSelector}::after{
+                    content: url("${svgContent.svg}");
+                    position: absolute;
+                    left: ${svgContent.bounds.left}px;
+                    top: ${svgContent.bounds.top}px;
+                    width: ${svgContent.bounds.width}px;
+                    height: ${svgContent.bounds.height}px;
+                    display: block;
+                    z-index: 0;
+                    pointer-events: none;
+                }
+            `;
+            this.layoutCache.set(getCssSelector(element), {
+                svg: svgContent.svg,
+                bounds: svgContent.bounds,
+            });
+            this.animateSticker(element);
+            return true;
+        }
+        const applied = this.setFallbackStyleInner(styleElement, element, svgContent);
+        if(applied){
+            this.layoutCache.set(getCssSelector(element), {
+                svg: svgContent.svg,
+                bounds: svgContent.bounds,
+            });
+            this.animateSticker(element);
+        }
+        return applied;
+    }
+    setFallbackStyleInner(styleElement, element, svgContent){
         let {svg,shift} = svgContent;
         let cssSelector = getCssSelector(element);
         let rectShape = element.getBoundingClientRect();
-        // 根据元素display类型进行位置设置
-        // 如果是inline元素
-        // 如果是block元素
-        // 如果是inlinde-block元素
-        // 如果flex元素
-        // 如果是table元素
         let display = window.getComputedStyle(element).display;
         if(display==="inline"){
-            // 获取上一个display为block的元素
             let target = element;
             while(window.getComputedStyle(target).display !=='block' && window.getComputedStyle(target).display !=='list-item'){
                 target = target.parentElement;
@@ -324,8 +457,6 @@ class Sticker {
             `;
         }
         if(display==="block"){
-            // border-box 和 content-box行为一致
-            // 获取padding和border的值
             let paddingLeft = Number(window.getComputedStyle(element).paddingLeft.split('px')[0]);
             let paddingBottom = Number(window.getComputedStyle(element).paddingBottom.split('px')[0]);
             styleElement.innerHTML = `
@@ -340,8 +471,6 @@ class Sticker {
             `;
         }
         if(display==="inline-block"){
-            // border-box 和 content-box行为一致
-            // 获取padding和border的值
             let paddingLeft = Number(window.getComputedStyle(element).paddingLeft.split('px')[0]);
             let paddingTop = Number(window.getComputedStyle(element).paddingTop.split('px')[0]);
             let lineheight = window.getComputedStyle(element).lineHeight.split('px')[0];
@@ -357,8 +486,6 @@ class Sticker {
             `;
         }
         if(display==="flex"){
-            // border-box 和 content-box行为一致
-            // 获取padding和border的值
             let paddingLeft = Number(window.getComputedStyle(element).paddingLeft.split('px')[0]);
             let paddingBottom = Number(window.getComputedStyle(element).paddingBottom.split('px')[0]);
             styleElement.innerHTML = `
@@ -389,7 +516,6 @@ class Sticker {
                 }
             `;
         }
-        this.animateSticker(element);
         return true;
     }
     animateSticker(element){
@@ -408,11 +534,82 @@ class Sticker {
         }
     }
     createComplexSvg(element){
+        const local = this.createLocalComplexSvg(element);
+        if(local) return local;
+        this.warnPositioningFallback(element);
+        return this.createFallbackComplexSvg(element);
+    }
+    createLocalComplexSvg(element){
+        const elementBounds = resolveLocalBounds(element);
+        if(!elementBounds) return null;
+        const cssSelector = getCssSelector(element);
+        const textObj = this.cssSelectors[cssSelector]?.textObj ?? [];
+        const rangeEntries = [];
+        for(let item of textObj){
+            try{
+                const range = createRangeByTextObj(item.rangeBuilder);
+                const localRanges = resolveRangeLocalRects(range, element);
+                if(!localRanges?.bounds) return null;
+                rangeEntries.push({
+                    ...item,
+                    range,
+                    minrects: mergeAll(localRanges.rects.map(rect => ({
+                        x: rect.left,
+                        y: rect.top,
+                        width: rect.width,
+                        height: rect.height,
+                    }))),
+                    bounds: localRanges.bounds,
+                });
+            }catch(_error){
+                return null;
+            }
+        }
+        const bounds = unionLocalRects([
+            elementBounds,
+            ...rangeEntries.map(entry => entry.bounds),
+        ]);
+        if(!bounds) return null;
+        const elementObj = this.cssSelectors[cssSelector]?.elementObj;
+        let svgs = elementObj
+            ? this.createLocalSvgUrl(bounds, elementBounds, elementObj.stylename, elementObj.comment ? true : false)
+            : '';
+        for(let entry of rangeEntries){
+            svgs = svgs + this.createLocalSvgsUrl(bounds, entry.minrects, entry.stylename, entry.comment ? true : false);
+        }
+        const svgUrl = `<svg xmlns='http://www.w3.org/2000/svg' width='${bounds.width}' height='${bounds.height}' fill='black'>${svgs}</svg>`;
+        return {
+            svg:"data:image/svg+xml;utf8," + svgUrl,
+            bounds,
+        };
+    }
+    createLocalSvgUrl(bounds, elementBounds, stylename="default", hasComment=false){
+        const x = elementBounds.left - bounds.left;
+        const y = elementBounds.top - bounds.top;
+        const commentAccent = this.createCommentAccent(x, y, elementBounds.width, stylename, hasComment);
+        return `<rect width='${elementBounds.width}' height='${elementBounds.height}' x='${x}' y='${y}' fill='${getStyle(stylename)}' stroke='${getSolidStyle(stylename)}' stroke-opacity='0.28' stroke-width='1' rx='10'/>${commentAccent}`;
+    }
+    createLocalSvgsUrl(bounds, minrects, stylename="default", hasComment=false){
+        const rectsSvg = minrects.reduce((
+            (pre,rect) => pre + `<rect x='${rect.x-bounds.left}' y='${rect.y-bounds.top}' width='${rect.width}' height='${rect.height}' fill='${getStyle(stylename)}' rx='5'></rect>`
+        ),'')
+        const accentRect = minrects.reduce((topmost, rect) => (
+            rect.y < topmost.y || (rect.y === topmost.y && rect.x > topmost.x) ? rect : topmost
+        ));
+        const commentAccent = this.createCommentAccent(
+            accentRect.x-bounds.left,
+            accentRect.y-bounds.top,
+            accentRect.width,
+            stylename,
+            hasComment,
+        );
+        return `<g>${rectsSvg}${commentAccent}</g>`;
+    }
+    createFallbackComplexSvg(element){
         let dataHeader = "data:image/svg+xml;utf8,";
         let cssSelector = getCssSelector(element);
         let elementObj = this.cssSelectors[cssSelector]?.elementObj; // {}
         let textObj = this.cssSelectors[cssSelector]?.textObj; // []
-        // 寻找最大长宽
         let lefter = element.getBoundingClientRect().left;
         let righter = element.getBoundingClientRect().right;
         let topper = element.getBoundingClientRect().top;

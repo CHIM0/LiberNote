@@ -103,12 +103,53 @@ async function seedNotebook(serviceWorker) {
   }, resolve)));
 }
 
+async function seedPositioningNotes(serviceWorker) {
+  const hostname = '127.0.0.1';
+  const pathname = '/';
+  const pageKey = hostname + pathname;
+  const notes = {
+    'pos-card': {
+      type: 'element', noteid: 'pos-card', hostname, pathname,
+      cssSelector: '[data-testid="positioning-card"]', style: 'blue', comment: '',
+      title: '', tags: [], favorite: false, url: `http://${hostname}/`,
+      createdAt: '2026-08-07T00:00:00.000Z', updatedAt: '2026-08-07T00:00:00.000Z',
+    },
+    'pos-scaled': {
+      type: 'element', noteid: 'pos-scaled', hostname, pathname,
+      cssSelector: '[data-testid="scaled-card"]', style: 'green', comment: '',
+      title: '', tags: [], favorite: false, url: `http://${hostname}/`,
+      createdAt: '2026-08-07T00:00:00.000Z', updatedAt: '2026-08-07T00:00:00.000Z',
+    },
+    'pos-table': {
+      type: 'element', noteid: 'pos-table', hostname, pathname,
+      cssSelector: '[data-testid="table-cell"]', style: 'yellow', comment: '',
+      title: '', tags: [], favorite: false, url: `http://${hostname}/`,
+      createdAt: '2026-08-07T00:00:00.000Z', updatedAt: '2026-08-07T00:00:00.000Z',
+    },
+    'pos-contents': {
+      type: 'element', noteid: 'pos-contents', hostname, pathname,
+      cssSelector: '[data-testid="contents-target"]', style: 'default', comment: '',
+      title: '', tags: [], favorite: false, url: `http://${hostname}/`,
+      createdAt: '2026-08-07T00:00:00.000Z', updatedAt: '2026-08-07T00:00:00.000Z',
+    },
+  };
+  await serviceWorker.evaluate(async ({hostname, pathname, pageKey, notes}) => {
+    await new Promise(resolve => chrome.storage.local.clear(resolve));
+    await new Promise(resolve => chrome.storage.local.set({
+      hostnamelist: [hostname],
+      [hostname]: {pathnamelist: [pathname]},
+      [pageKey]: {notelist: Object.keys(notes)},
+      ...notes,
+    }, resolve));
+  }, {hostname, pathname, pageKey, notes});
+}
+
 test.beforeAll(async () => {
   server = createServer((request, response) => {
     const requestUrl = new URL(request.url, 'http://fixture.local');
     const resizingFixture = requestUrl.pathname === '/resizing';
     response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
-    response.end(`<!doctype html><html><head><style>@keyframes saved-pulse{from{opacity:.2;transform:translateX(0)}to{opacity:1;transform:translateX(24px)}}@keyframes saved-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}@keyframes saved-fade{from{opacity:.3}to{opacity:1}}.animated-dot{animation:saved-pulse 600ms linear infinite alternate}.nested-animated-icon{animation:saved-spin 900ms linear infinite}.hover-animation-card:hover .hover-animated-dot{animation:saved-pulse 600ms linear infinite alternate}.hover-transition-dot{transition:transform 200ms linear}.hover-animation-card:hover .hover-transition-dot{transform:translateX(24px)}.self-hover-child:hover{animation:saved-fade 600ms linear infinite alternate}</style></head><body><main><h1 id="title">LiberNote fixture</h1><h2 id="wrapped-heading" style="position:absolute;left:420px;top:16px;width:260px;pointer-events:none;font:700 32px/1.05 Arial,sans-serif">A single heading element wrapping across several lines for selection</h2><p id="copy">Selectable text for a native long press.</p><button id="native-action" onclick="this.dataset.taps = String(Number(this.dataset.taps || 0) + 1)">Native action</button><div id="dynamic-mount"><section class="original-shell"><article data-testid="dynamic-card" style="box-sizing:border-box;width:360px;padding:18px;border:2px solid rgb(20,30,40);background:rgb(245,248,255);font-family:Arial,sans-serif"><h2 style="margin:0 0 8px">Dynamic lesson</h2><p style="margin:0">This element can disappear and return.</p></article></section></div><article data-testid="resizing-card" style="box-sizing:border-box;width:${resizingFixture ? 240 : 360}px;height:120px;padding:12px">Late layout card</article><article data-testid="interactive-card" style="box-sizing:border-box;width:360px;padding:18px"><details><summary>Show saved details</summary><p>Interactive snapshot content</p></details></article><article data-testid="animated-card" style="box-sizing:border-box;width:360px;height:100px;padding:18px"><div class="animated-dot" style="width:24px;height:24px;background:rgb(111,125,255);border-radius:50%"></div><section><span class="nested-animated-icon" style="display:block;width:18px;height:18px;background:rgb(255,120,80)"></span></section></article><article class="hover-animation-card" data-testid="hover-animation-card" style="box-sizing:border-box;width:360px;height:130px;padding:18px"><div class="hover-animated-dot" style="width:24px;height:24px;background:rgb(115,237,96);border-radius:50%"></div><div class="hover-transition-dot" style="width:24px;height:24px;background:rgb(245,245,87);border-radius:50%"></div><div class="self-hover-child" style="width:24px;height:24px;background:rgb(80,160,255);border-radius:50%"></div></article></main>${resizingFixture ? `<script>setTimeout(() => { document.querySelector('[data-testid="resizing-card"]').style.width = '360px'; }, 900);</script>` : ''}</body></html>`);
+    response.end(`<!doctype html><html><head><style>@keyframes saved-pulse{from{opacity:.2;transform:translateX(0)}to{opacity:1;transform:translateX(24px)}}@keyframes saved-spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}@keyframes saved-fade{from{opacity:.3}to{opacity:1}}.animated-dot{animation:saved-pulse 600ms linear infinite alternate}.nested-animated-icon{animation:saved-spin 900ms linear infinite}.hover-animation-card:hover .hover-animated-dot{animation:saved-pulse 600ms linear infinite alternate}.hover-transition-dot{transition:transform 200ms linear}.hover-animation-card:hover .hover-transition-dot{transform:translateX(24px)}.self-hover-child:hover{animation:saved-fade 600ms linear infinite alternate}</style></head><body><main><h1 id="title">LiberNote fixture</h1><h2 id="wrapped-heading" style="position:absolute;left:420px;top:16px;width:260px;pointer-events:none;font:700 32px/1.05 Arial,sans-serif">A single heading element wrapping across several lines for selection</h2><p id="copy">Selectable text for a native long press.</p><button id="native-action" onclick="this.dataset.taps = String(Number(this.dataset.taps || 0) + 1)">Native action</button><div id="dynamic-mount"><section class="original-shell"><article data-testid="dynamic-card" style="box-sizing:border-box;width:360px;padding:18px;border:2px solid rgb(20,30,40);background:rgb(245,248,255);font-family:Arial,sans-serif"><h2 style="margin:0 0 8px">Dynamic lesson</h2><p style="margin:0">This element can disappear and return.</p></article></section></div><article data-testid="resizing-card" style="box-sizing:border-box;width:${resizingFixture ? 240 : 360}px;height:120px;padding:12px">Late layout card</article><article data-testid="interactive-card" style="box-sizing:border-box;width:360px;padding:18px"><details><summary>Show saved details</summary><p>Interactive snapshot content</p></details></article><article data-testid="animated-card" style="box-sizing:border-box;width:360px;height:100px;padding:18px"><div class="animated-dot" style="width:24px;height:24px;background:rgb(111,125,255);border-radius:50%"></div><section><span class="nested-animated-icon" style="display:block;width:18px;height:18px;background:rgb(255,120,80)"></span></section></article><article class="hover-animation-card" data-testid="hover-animation-card" style="box-sizing:border-box;width:360px;height:130px;padding:18px"><div class="hover-animated-dot" style="width:24px;height:24px;background:rgb(115,237,96);border-radius:50%"></div><div class="hover-transition-dot" style="width:24px;height:24px;background:rgb(245,245,87);border-radius:50%"></div><div class="self-hover-child" style="width:24px;height:24px;background:rgb(80,160,255);border-radius:50%"></div></article><div id="positioning-shell" style="position:relative;margin-left:90px;margin-top:80px;padding-left:40px;border:3px solid rgb(40,50,60);width:420px"><article data-testid="positioning-card" style="box-sizing:border-box;width:300px;height:80px;padding:10px;border:5px solid rgb(20,30,40);background:rgb(245,248,255)">Positioned card</article></div><div id="scaled-shell" style="transform:scale(1.5);transform-origin:0 0;width:380px;height:150px;margin-top:30px"><article data-testid="scaled-card" style="box-sizing:border-box;width:220px;height:70px;border:3px solid rgb(20,30,40);background:rgb(245,248,255)">Scaled card</article></div><p style="width:280px;line-height:28px;font-size:18px;margin-top:40px">Prefix <span data-testid="inline-target" style="border:1px solid rgb(20,30,40)">long inline text that wraps across multiple lines inside the paragraph</span> suffix</p><table style="border-collapse:collapse;margin-top:20px"><tr><td data-testid="table-cell" style="border:2px solid rgb(20,30,40);padding:6px;width:140px;height:40px">Table cell</td></tr></table><div style="position:relative;padding-left:30px;padding-top:40px;margin-top:20px"><div data-testid="contents-target" style="display:contents"><span>Contents A</span><span style="display:inline-block;width:80px;height:30px">Contents B</span></div></div></main>${resizingFixture ? `<script>setTimeout(() => { document.querySelector('[data-testid="resizing-card"]').style.width = '360px'; }, 900);</script>` : ''}</body></html>`);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
@@ -1033,6 +1074,93 @@ test('keeps a restored element highlight aligned after late layout changes', asy
       .find(style => style.textContent.includes('data:image/svg+xml;utf8'))?.textContent ?? '';
     return Number(source.match(/<svg[^>]*width='([^']+)'/)?.[1] ?? 0);
   })).toBe(360);
+});
+
+test('keeps ::after markers on local coordinates across complex layouts', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await seedPositioningNotes(serviceWorker);
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+
+  const card = page.locator('[data-testid="positioning-card"]');
+  await expect.poll(() => card.evaluate(element => getComputedStyle(element, '::after').content !== 'none')).toBe(true);
+  const cardMetrics = await card.evaluate(element => {
+    const style = getComputedStyle(element, '::after');
+    return {
+      left: Number.parseFloat(style.left),
+      width: Number.parseFloat(style.width),
+      offsetWidth: element.offsetWidth,
+      offsetLeft: element.offsetLeft,
+    };
+  });
+  expect(Math.abs(cardMetrics.left - cardMetrics.offsetLeft)).toBeLessThanOrEqual(0.6);
+  expect(Math.abs(cardMetrics.width - cardMetrics.offsetWidth)).toBeLessThanOrEqual(0.6);
+
+  const scaled = page.locator('[data-testid="scaled-card"]');
+  await expect.poll(() => scaled.evaluate(element => getComputedStyle(element, '::after').content !== 'none')).toBe(true);
+  const scaledMetrics = await scaled.evaluate(element => {
+    const style = getComputedStyle(element, '::after');
+    return {
+      left: Number.parseFloat(style.left),
+      top: Number.parseFloat(style.top),
+      width: Number.parseFloat(style.width),
+      offsetWidth: element.offsetWidth,
+      rectWidth: element.getBoundingClientRect().width,
+    };
+  });
+  expect(Math.abs(scaledMetrics.left)).toBeLessThanOrEqual(0.6);
+  expect(Math.abs(scaledMetrics.top)).toBeLessThanOrEqual(0.6);
+  expect(Math.abs(scaledMetrics.width - scaledMetrics.offsetWidth)).toBeLessThanOrEqual(0.6);
+  expect(Math.abs(scaledMetrics.width - scaledMetrics.rectWidth)).toBeGreaterThan(1);
+
+  const tableCell = page.locator('[data-testid="table-cell"]');
+  await expect.poll(() => tableCell.evaluate(element => getComputedStyle(element, '::after').content !== 'none')).toBe(true);
+  const tableMetrics = await tableCell.evaluate(element => {
+    const style = getComputedStyle(element, '::after');
+    return {
+      left: Number.parseFloat(style.left),
+      top: Number.parseFloat(style.top),
+      width: Number.parseFloat(style.width),
+      height: Number.parseFloat(style.height),
+      offsetWidth: element.offsetWidth,
+      offsetHeight: element.offsetHeight,
+    };
+  });
+  expect(Number.isFinite(tableMetrics.left)).toBe(true);
+  expect(Number.isFinite(tableMetrics.top)).toBe(true);
+  expect(Math.abs(tableMetrics.width - tableMetrics.offsetWidth)).toBeLessThanOrEqual(0.6);
+  expect(Math.abs(tableMetrics.height - tableMetrics.offsetHeight)).toBeLessThanOrEqual(0.6);
+
+  const contentsTarget = page.locator('[data-testid="contents-target"]');
+  await expect.poll(() => contentsTarget.evaluate(element => {
+    const style = getComputedStyle(element, '::after');
+    return style.content !== 'none' ? Number.parseFloat(style.width) : 0;
+  })).toBeGreaterThan(0);
+});
+
+test('refreshes ::after local position after layout changes', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await seedPositioningNotes(serviceWorker);
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  const card = page.locator('[data-testid="positioning-card"]');
+  await expect.poll(() => card.evaluate(element => getComputedStyle(element, '::after').content !== 'none')).toBe(true);
+  const before = await card.evaluate(element => ({
+    left: Number.parseFloat(getComputedStyle(element, '::after').left),
+    offsetLeft: element.offsetLeft,
+  }));
+  expect(Math.abs(before.left - before.offsetLeft)).toBeLessThanOrEqual(0.6);
+
+  await card.evaluate(element => {
+    element.style.marginLeft = '80px';
+  });
+  await expect.poll(() => card.evaluate(element => Number.parseFloat(getComputedStyle(element, '::after').left)))
+    .toBeGreaterThan(before.left + 50);
+  const after = await card.evaluate(element => ({
+    left: Number.parseFloat(getComputedStyle(element, '::after').left),
+    offsetLeft: element.offsetLeft,
+  }));
+  expect(Math.abs(after.left - after.offsetLeft)).toBeLessThanOrEqual(0.6);
 });
 
 test('preserves native DOM interaction inside the notebook snapshot', async () => {
