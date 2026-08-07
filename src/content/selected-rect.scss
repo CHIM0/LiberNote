@@ -4,8 +4,31 @@ $default-timing-function: cubic-bezier(0.25, 0.1, 0.25, 1);
 .selected-rect-cursor-glow,
 .selected-rect-specular-glow{
     transition-timing-function: $default-timing-function;
-    transition-duration: 0.15s;
-    transition-property: x,y,width,height,opacity;
+    transition-duration: 0.2s;
+    transition-property: opacity;
+    will-change: opacity;
+}
+.selected-rect-goo-base-shape{
+    // 拖拽/变形全程由 rAF 直接设置 d，避免 CSS 过渡让描边在移动中变宽变糊
+    transition: none;
+}
+.selected-rect-goo-shape,
+.selected-rect-goo-neck{
+    transition: cx 0.08s $default-timing-function,
+                cy 0.08s $default-timing-function,
+                r 0.12s $default-timing-function,
+                transform 0.12s $default-timing-function;
+}
+.selected-rect-relaxing .selected-rect-goo-base-shape{
+    // 液颈断裂后身体回弹，带一点过冲
+    transition: d 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.selected-rect-relaxing .selected-rect-goo-shape,
+.selected-rect-relaxing .selected-rect-goo-neck{
+    transition: cx 0.08s $default-timing-function,
+                cy 0.08s $default-timing-function,
+                r 0.24s cubic-bezier(0.34, 1.56, 0.64, 1),
+                transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 .selected-rect-glow{
     opacity: var(--libernote-edge-glow-opacity, 0.32);
@@ -32,7 +55,14 @@ $default-timing-function: cubic-bezier(0.25, 0.1, 0.25, 1);
 .selected-rect-glow.slideDownToOut{
     animation: 0.15s ease-out 0s 1 both preselectionGlowDownToOut;
 }
-.selected-rect-cursor-glow,
-.selected-rect-specular-glow{
+.selected-rect-fill,
+.selected-rect-stroke{
+    // 切换预选时元素尺寸变化会导致 visualFade 跳变，让填充/描边透明度平滑过渡
+    transition: opacity 0.2s $default-timing-function;
+}
+.selected-rect-droplet-glow{
     pointer-events: none;
+    transition: cx 0.08s $default-timing-function,
+                cy 0.08s $default-timing-function,
+                r 0.14s $default-timing-function;
 }

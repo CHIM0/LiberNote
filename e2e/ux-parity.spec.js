@@ -160,6 +160,109 @@ test('preserves the original two-layer element-selection UX', async () => {
   }
 });
 
+test('uses the mature SVG gooey metaball model for liquid preselection', async () => {
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+
+  const target = page.locator('#title');
+  await target.evaluate(element => {
+    element.style.width = '520px';
+    element.style.margin = '80px';
+    element.style.fontSize = '64px';
+  });
+  const targetBox = await target.boundingBox();
+  await target.hover();
+  const liquidSurface = page.locator('#libernote-paint-layer .selected-rect');
+  await page.mouse.move(targetBox.x + 1, targetBox.y + 1);
+
+  await expect(liquidSurface).toHaveAttribute('data-liquid-model', 'gooey-react-metaball');
+  await expect(liquidSurface.locator('.selected-rect-goo-base')).toHaveCount(1);
+  const droplet = liquidSurface.locator('.selected-rect-goo-droplet');
+  await expect(droplet).toHaveCount(1);
+  await expect.poll(async () => Number(await droplet.getAttribute('r'))).toBeGreaterThan(0);
+  await expect(page.locator('#libernote-paint-layer path.selected-rect')).toHaveCount(0);
+  await expect.poll(async () => {
+    const d = await liquidSurface.locator('.selected-rect-goo-base').getAttribute('d');
+    return (d.match(/L/g) ?? []).length + 1;
+  }).toBe(176);
+
+  // 退化尺寸（短边小于 2 倍圆角）也必须保持固定点数，否则 d 过渡会直接跳变
+  await page.evaluate(() => {
+    const thin = document.createElement('div');
+    thin.id = 'thin-fixture';
+    Object.assign(thin.style, {
+      position: 'fixed', left: '30px', top: '30px', width: '120px', height: '17px', background: 'white',
+    });
+    document.body.append(thin);
+  });
+  const thinBox = await page.locator('#thin-fixture').boundingBox();
+  await page.mouse.move(thinBox.x + thinBox.width / 2, thinBox.y + thinBox.height / 2);
+  await expect.poll(async () => {
+    const d = await page.locator('#libernote-paint-layer .selected-rect-goo-base').getAttribute('d');
+    return (d.match(/L/g) ?? []).length + 1;
+  }).toBe(176);
+
+  const gooFilter = page.locator('#libernote-preselection-goo');
+  await expect(gooFilter).toHaveAttribute('data-goo-calibration', 'gooey-react');
+  const calibration = await gooFilter.evaluate(filter => {
+    const blur = Number(filter.querySelector('feGaussianBlur').getAttribute('stdDeviation'));
+    const values = filter.querySelector('feColorMatrix').getAttribute('values').trim().split(/\s+/).map(Number);
+    return {blur, alpha: values[18], shift: values[19]};
+  });
+  expect(calibration.blur).toBeGreaterThan(2.5);
+  expect(calibration.blur).toBeLessThan(8.6);
+  expect(calibration.alpha).toBeCloseTo(calibration.blur * 6, 6);
+  expect(calibration.shift).toBeCloseTo(calibration.alpha / -2, 6);
+});
+
+test('scales the metaball droplet continuously with the selected rectangle', async () => {
+  const sizes = [
+    {width: 80, height: 24},
+    {width: 240, height: 80},
+    {width: 600, height: 240},
+  ];
+  const radii = [];
+  for (const size of sizes) {
+    const page = await context.newPage();
+    await page.goto(baseUrl);
+    await page.keyboard.down('e');
+    await page.waitForTimeout(400);
+    await page.keyboard.up('e');
+    await page.locator('body').evaluate((body, dimensions) => {
+      const fixture = document.createElement('div');
+      fixture.id = 'adaptive-droplet-fixture';
+      Object.assign(fixture.style, {
+        position: 'fixed',
+        left: '200px',
+        top: '120px',
+        width: `${dimensions.width}px`,
+        height: `${dimensions.height}px`,
+        background: 'white',
+      });
+      body.append(fixture);
+    }, size);
+    const targetLocator = page.locator('#adaptive-droplet-fixture');
+    const box = await targetLocator.boundingBox();
+    await targetLocator.hover();
+    await page.mouse.move(box.x + 1, box.y + 1);
+    const droplet = page.locator('#libernote-paint-layer .selected-rect-goo-droplet');
+    await expect.poll(async () => Number(await droplet.getAttribute('r'))).toBeGreaterThan(0);
+    radii.push(Number(await droplet.getAttribute('r')));
+    await page.close();
+  }
+
+  // 液滴尺寸随选框温和增长但有上下限：小框不太小、大框不过大
+  expect(radii[0] / sizes[0].height).toBeLessThan(0.4);
+  expect(radii[0]).toBeGreaterThan(8);
+  expect(radii[1]).toBeGreaterThan(radii[0] * 1.2);
+  expect(radii[2]).toBeGreaterThan(radii[1] * 1.2);
+  expect(radii[2]).toBeLessThan(26);
+  expect(radii[2] / sizes[2].height).toBeLessThan(0.25);
+});
+
 test('keeps every wrapped heading line as an irregular text preselection segment', async () => {
   const page = await context.newPage();
   await page.goto(baseUrl);
@@ -269,7 +372,7 @@ test('keeps a completed text range selected while the pointer stays inside its d
   await expect(textSegments).toHaveCount(0);
 });
 
-test('scales and moves the preselection glow with the active box', async () => {
+test('keeps only the clipped droplet glow and removes the rigid slanted ellipse glows', async () => {
   const serviceWorker = context.serviceWorkers()[0];
   await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
   const page = await context.newPage();
@@ -281,22 +384,17 @@ test('scales and moves the preselection glow with the active box', async () => {
   const target = page.locator('[data-testid="dynamic-card"]');
   await target.hover({position: {x: 36, y: 32}});
   const targetBox = await target.boundingBox();
-  const glow = page.locator('#libernote-paint-layer [data-selection-cursor-glow="true"]');
-  const gradient = page.locator('#libernote-preselection-cursor-glow');
-  await expect(glow).toBeVisible();
-  const firstTransform = await gradient.getAttribute('gradientTransform');
-  const scale = firstTransform.match(/scale\(([^ ]+) ([^)]+)\)/).slice(1).map(Number);
-  const activeBox = await glow.evaluate(node => ({width: Number(node.getAttribute('width')), height: Number(node.getAttribute('height'))}));
-  expect(scale[0]).toBeCloseTo(Math.min(Math.max(activeBox.width * 0.42, 72), 300), 0);
-  expect(scale[1]).toBeCloseTo(Math.min(Math.max(activeBox.height * 0.78, 64), 220), 0);
-  expect(firstTransform).toContain('rotate(-12)');
-  const specularGlow = page.locator('#libernote-paint-layer [data-selection-specular-glow="true"]');
-  const specularGradient = page.locator('#libernote-preselection-specular-glow');
-  await expect(specularGlow).toBeVisible();
-  await expect(specularGradient).toHaveAttribute('gradientTransform', /rotate\(-18\).*scale/);
+  await expect(page.locator('#libernote-paint-layer [data-selection-cursor-glow="true"]')).toHaveCount(0);
+  await expect(page.locator('#libernote-paint-layer [data-selection-specular-glow="true"]')).toHaveCount(0);
+  await expect(page.locator('#libernote-preselection-cursor-glow')).toHaveCount(0);
+  await expect(page.locator('#libernote-preselection-specular-glow')).toHaveCount(0);
 
+  const dropletGlow = page.locator('#libernote-paint-layer [data-droplet-glow="true"]');
+  await expect(dropletGlow).toBeVisible();
+  await expect(dropletGlow).toHaveAttribute('clip-path', 'url(#libernote-preselection-liquid-clip)');
+  const initialX = Number(await dropletGlow.getAttribute('cx'));
   await page.mouse.move(targetBox.x + 180, targetBox.y + 32);
-  await expect.poll(() => gradient.getAttribute('gradientTransform')).not.toEqual(firstTransform);
+  await expect.poll(async () => Number(await dropletGlow.getAttribute('cx'))).not.toEqual(initialX);
 });
 
 test('renders a diffused edge glow around the preselection box', async () => {
@@ -310,7 +408,7 @@ test('renders a diffused edge glow around the preselection box', async () => {
   const edgeGlow = page.locator('#libernote-paint-layer .selected-rect-glow');
   await expect(edgeGlow).toBeVisible();
   await expect(edgeGlow).toHaveAttribute('filter', 'url(#libernote-preselection-edge-glow)');
-  const blur = page.locator('#libernote-preselection-edge-glow feGaussianBlur');
+  const blur = page.locator('#libernote-preselection-edge-glow [data-edge-glow-blur="true"]');
   await expect(blur).toHaveAttribute('stdDeviation', /[3-9]/);
 });
 

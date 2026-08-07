@@ -1,6 +1,10 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {ListBullets} from '@phosphor-icons/react';
-import {MARK_COLORS, selectableElementAtPoint} from './touch';
+import {MARK_COLORS, selectableElementAtPoint, isAncestorElement} from './touch';
+
+// 手指从当前预览元素移到其祖先容器上时，需要停留这么久才切换预览，
+// 避免只是划过容器留白就瞬间把选框放大成整个容器。
+const ANCESTOR_DWELL_MS = 200;
 
 function TouchColorPalette({disabled = false, onPreview, onComplete, onCancel, onOpenNotebook}) {
     const activeDrag = useRef(null);
@@ -18,11 +22,19 @@ function TouchColorPalette({disabled = false, onPreview, onComplete, onCancel, o
 
     function removeDragListeners() {
         const listeners = activeListeners.current;
+        if (activeDrag.current) clearAncestorTimer(activeDrag.current);
         if (!listeners) return;
         window.removeEventListener('pointermove', listeners.move);
         window.removeEventListener('pointerup', listeners.finish);
         window.removeEventListener('pointercancel', listeners.cancel);
         activeListeners.current = null;
+    }
+
+    function clearAncestorTimer(drag) {
+        if (drag && drag.ancestorTimer) {
+            clearTimeout(drag.ancestorTimer);
+            drag.ancestorTimer = null;
+        }
     }
 
     function targetAt(event) {
@@ -34,8 +46,39 @@ function TouchColorPalette({disabled = false, onPreview, onComplete, onCancel, o
         if (!drag || event.pointerId !== drag.pointerId) return;
         event.preventDefault();
 
-        const target = targetAt(event);
+        const rawTarget = targetAt(event);
+        const previous = drag.target;
+        let target = rawTarget;
+        // 祖先容器门槛：目标是指针当前预览元素的祖先时，需要短暂停留确认
+        if (rawTarget && previous && isAncestorElement(rawTarget, previous)) {
+            if (drag.ancestorCandidate === rawTarget) {
+                if (performance.now() - drag.ancestorSince >= ANCESTOR_DWELL_MS) {
+                    clearAncestorTimer(drag);
+                    drag.ancestorCandidate = null;
+                } else {
+                    target = previous;
+                }
+            } else {
+                clearAncestorTimer(drag);
+                drag.ancestorCandidate = rawTarget;
+                drag.ancestorSince = performance.now();
+                drag.ancestorTimer = setTimeout(() => {
+                    const current = activeDrag.current;
+                    if (!current || current.ancestorCandidate !== rawTarget) return;
+                    current.ancestorCandidate = null;
+                    current.target = rawTarget;
+                    callbacks.current.onPreview?.(rawTarget, {x: current.x, y: current.y});
+                }, ANCESTOR_DWELL_MS);
+                target = previous;
+            }
+        } else {
+            clearAncestorTimer(drag);
+            drag.ancestorCandidate = null;
+            target = rawTarget;
+        }
         drag.target = target;
+        drag.x = event.clientX;
+        drag.y = event.clientY;
         setDragging({...drag, x: event.clientX, y: event.clientY});
         if (target) {
             callbacks.current.onPreview?.(target, {
@@ -50,7 +93,8 @@ function TouchColorPalette({disabled = false, onPreview, onComplete, onCancel, o
         if (!drag || event.pointerId !== drag.pointerId) return;
         event.preventDefault();
 
-        const target = targetAt(event) ?? drag.target;
+        // 空白/body 处松手 = 取消（不再回退到上一次预览的元素）
+        const target = targetAt(event);
         removeDragListeners();
         activeDrag.current = null;
         setDragging(null);
@@ -76,6 +120,9 @@ function TouchColorPalette({disabled = false, onPreview, onComplete, onCancel, o
             pointerId: event.pointerId,
             color,
             target: null,
+            ancestorCandidate: null,
+            ancestorSince: 0,
+            ancestorTimer: null,
             x: event.clientX,
             y: event.clientY,
         };

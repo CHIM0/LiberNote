@@ -7,19 +7,33 @@ export const MARK_COLORS = [
 
 export function isTouchInput(targetWindow = window) {
     const navigator = targetWindow.navigator;
-    if (navigator?.maxTouchPoints > 0) return true;
-
-    return Boolean(
-        targetWindow.matchMedia?.('(pointer: coarse)').matches ||
-        targetWindow.matchMedia?.('(any-pointer: coarse)').matches
-    );
+    const media = query => targetWindow.matchMedia?.(query);
+    const primaryCoarse = media?.('(pointer: coarse)').matches ?? false;
+    const primaryFine = media?.('(pointer: fine)').matches ?? false;
+    // 主指针就是触屏（手机/平板）→ 触屏模式
+    if (primaryCoarse) return true;
+    // 有触屏能力、且主指针类型不明确（没有鼠标/触控板）时兜底；
+    // 带触摸屏的笔记本如果用鼠标（primary: fine），保持桌面模式。
+    return Boolean(!primaryFine && navigator?.maxTouchPoints > 0);
 }
 
 export function selectableElementAtPoint(targetDocument, x, y) {
     const elements = targetDocument.elementsFromPoint?.(x, y) ?? [];
     return elements.find(element => (
         element instanceof targetDocument.defaultView.Element &&
+        element !== targetDocument.body &&
+        element !== targetDocument.documentElement &&
         !element.closest('#libernote-interact-layer') &&
         !element.closest('#libernote-paint-layer')
     )) ?? null;
+}
+
+// 判断 ancestor 是否为 node 的 DOM 祖先（用于触屏预览的“停留确认”）
+export function isAncestorElement(ancestor, node) {
+    return Boolean(
+        ancestor && node
+        && ancestor !== node
+        && typeof ancestor.contains === 'function'
+        && ancestor.contains(node)
+    );
 }

@@ -7,6 +7,7 @@ import "./Animation.scss";
 import Rect from "./Rect"
 import eventBus from './eventBus';
 import {isInside} from "./utils"
+import {computeLiquidMetrics} from './liquidPhysics';
 function ElementSelector() {
     const [isOpen, setIsOpen] = useState(false);
     const [isTouchSelecting, setIsTouchSelecting] = useState(false);
@@ -129,6 +130,22 @@ function ElementSelector() {
         } else return 0;
     }
     let addMouseMoveHandler = () => {
+        // 鼠标事件可能以 120Hz+ 到达，React 状态更新按帧合并，减少无效渲染
+        let pendingPointerState = null;
+        let pointerRafId = null;
+        const flushPointerState = () => {
+            pointerRafId = null;
+            if(!pendingPointerState) return;
+            const state = pendingPointerState;
+            pendingPointerState = null;
+            setTranslate(state.translate);
+            setPointPosition(state.point);
+        };
+        const schedulePointerState = (translate, point) => {
+            pendingPointerState = {translate, point};
+            if(pointerRafId !== null) return;
+            pointerRafId = requestAnimationFrame(flushPointerState);
+        };
         let mouseMoveHandler = (e) => {
             let pointerPosition = {x: e.clientX, y: e.clientY};
             // 若当前没有选中元素则选中当前鼠标所在元素
@@ -144,7 +161,7 @@ function ElementSelector() {
                 let basic = Math.max(Math.min(curShape.width, curShape.height) / 8,15);
                 let basics = {
                     x: basic*1.5,
-                    y: basic
+                    y: basic*1.5
                 }
                 let maxShape = {x:curShape.x-basics.x, y:curShape.y-basics.y, width:curShape.width+basics.x*2, height:curShape.height+basics.y*2};
                 let limits = {
@@ -154,7 +171,8 @@ function ElementSelector() {
                 curInfo = {
                     limits,
                     maxShape,
-                    basics
+                    basics,
+                    shape: {left: rect.left, top: rect.top, width: rect.width, height: rect.height},
                 }
                 dirty = false;
             }
@@ -164,12 +182,28 @@ function ElementSelector() {
             }
             let countedX = countIt(ratio.x, curInfo.limits.x);
             let countedY = countIt(ratio.y, curInfo.limits.y);
-            setTranslate({x:curInfo.basics.x*countedX, y:curInfo.basics.y*countedY})
-            setPointPosition({x:pointerPosition.x, y:pointerPosition.y})
-            // 若鼠标超出额定范围，则视为离开当前元素，清空当前选中元素，设置下一个要选中的元素
-            if(Math.abs(countedX)>=1 || Math.abs(countedY)>=1){
+            schedulePointerState(
+                {x:curInfo.basics.x*countedX, y:curInfo.basics.y*countedY},
+                {x:pointerPosition.x, y:pointerPosition.y}
+            );
+            // 取消时机：跟随鼠标的液滴与选框分离时取消当前预选。
+            // 与 Rect 渲染共用同一物理模型，保证视觉分离即交互取消。
+            const metrics = computeLiquidMetrics(curInfo.shape, pointerPosition);
+            const dropletSeparated = metrics.relaxing;
+            // 指针回到选框内部时，取消待执行的切换
+            if(renderID !== undefined && metrics.stretch < 0){
+                clearTimeout(renderID);
+                renderID = undefined;
+            }
+            if(dropletSeparated){
                 if(renderID !== undefined) return;
+                // 分离后给一点点时间让断颈/回弹呈现，再切换到下一个/父元素
                 renderID = setTimeout(()=>{
+                    if(pointerRafId !== null){
+                        cancelAnimationFrame(pointerRafId);
+                        pointerRafId = null;
+                    }
+                    pendingPointerState = null;
                     setTranslate({
                         x: 0,
                         y: 0
@@ -186,11 +220,16 @@ function ElementSelector() {
                         setTextSelected(false);
                         eventBus.emit('clearTextRects');
                     }
-                },50)
+                }, 80)
             }
         }
         document.addEventListener('mousemove', mouseMoveHandler)
         return () => {
+            if(pointerRafId !== null){
+                cancelAnimationFrame(pointerRafId);
+                pointerRafId = null;
+            }
+            pendingPointerState = null;
             document.removeEventListener('mousemove', mouseMoveHandler)
         };
     }
@@ -220,7 +259,7 @@ function ElementSelector() {
 
             const rect = element.getBoundingClientRect();
             const basic = Math.max(Math.min(rect.width, rect.height) / 8, 15);
-            const basics = {x: basic * 1.5, y: basic};
+            const basics = {x: basic * 1.5, y: basic * 1.5};
             const maxShape = {
                 x: rect.left - basics.x,
                 y: rect.top - basics.y,
