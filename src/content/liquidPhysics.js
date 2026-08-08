@@ -109,11 +109,15 @@ function computeLiquidMetrics(rect, pointer){
             ? 0
             : bulgeMax * (1 - stretchRatio * 0.82);
     const neckMax = clamp(fullDropletRadius * 0.55, 3, 13);
-    // 液颈从 0 平滑生长、再收缩到 0：刚出边时液滴还贴着选框（不需要颈），
-    // 拉离中途颈最粗，接近断裂时变细。避免“刚出边就顶一个圆瘤”。
-    const neckRadius = stretch < 0 || stretch >= detachAt
+    // 液颈轮廓：出边后前 16% 快速长到满宽，保持到 72%，最后 28% 平滑收窄；
+    // 全程不低于 2.2px，避免快速移动时出现突兀的细颈。
+    const MIN_NECK_RADIUS = 2.2;
+    const neckGrow = smoothstep01(stretchRatio / 0.16);
+    const neckTaper = 1 - smoothstep01((stretchRatio - 0.72) / 0.28);
+    const neckProfile = Math.min(neckGrow, neckTaper);
+    const neckRadius = stretch <= 0 || stretch >= detachAt
         ? 0
-        : neckMax * 4 * stretchRatio * (1 - stretchRatio);
+        : Math.max(MIN_NECK_RADIUS, neckMax * (0.28 + 0.72 * neckProfile));
     const neckOffset = stretch < 0 ? 0 : Math.min(stretch * 0.45, detachAt * 0.5);
     const pointerToAnchorDistance = Math.max(1e-6, Math.hypot(pointer.x - anchor.x, pointer.y - anchor.y));
     const directionX = (pointer.x - anchor.x) / pointerToAnchorDistance;

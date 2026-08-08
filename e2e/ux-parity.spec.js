@@ -291,6 +291,12 @@ test('scales the metaball droplet continuously with the selected rectangle', asy
     await page.mouse.move(box.x + 1, box.y + 1);
     const droplet = page.locator('#libernote-paint-layer .selected-rect-goo-droplet');
     await expect.poll(async () => Number(await droplet.getAttribute('r'))).toBeGreaterThan(0);
+    // 快速移动后速度抑制会短暂压低半径，等待其衰减恢复稳定再读数
+    await page.waitForFunction(() => {
+      const el = document.querySelector('#libernote-paint-layer .selected-rect-goo-droplet');
+      return Number(el?.getAttribute('opacity') ?? 0) > 0.3;
+    });
+    await page.waitForTimeout(250);
     radii.push(Number(await droplet.getAttribute('r')));
     await page.close();
   }
@@ -411,6 +417,268 @@ test('keeps a completed text range selected while the pointer stays inside its d
 
   await page.mouse.move(initialBox.x + initialBox.width + 50, initialBox.y + initialBox.height / 2);
   await expect(textSegments).toHaveCount(0);
+});
+
+test('carries the detached droplet through an element-switch morph and fuses with the target', async () => {
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+
+  // 慢速拖到分离点（A 右缘外约 detachAt），再瞬移到 B：
+  // 分离瞬间速度低于携带上限，后续 morph 期间携带液滴保留在指针处
+  await page.locator('body').evaluate(() => {
+    for (const [id, left] of [['carry-a', 100], ['carry-b', 520]]) {
+      const div = document.createElement('div');
+      div.id = id;
+      Object.assign(div.style, {
+        position: 'fixed', left: `${left}px`, top: '180px', width: '260px', height: '140px', background: 'white',
+      });
+      document.body.append(div);
+    }
+  });
+  const a = await page.locator('#carry-a').boundingBox();
+  const b = await page.locator('#carry-b').boundingBox();
+  const fromX = a.x + a.width / 2;
+  const fromY = a.y + a.height / 2;
+  const toX = b.x + b.width / 2;
+  const toY = b.y + b.height / 2;
+
+  await page.mouse.move(fromX, fromY);
+  await page.waitForTimeout(350);
+  // 慢速拖到 A 右缘外 30px（已超过 detachAt 分离点），约 10 步 / 380ms（0.42 px/ms）
+  const separationX = a.x + a.width + 30;
+  for (let i = 1; i <= 10; i++) {
+    await page.mouse.move(Math.round(fromX + (separationX - fromX) * i / 10), Math.round(fromY));
+    await page.waitForTimeout(38);
+  }
+  // 分离计时器触发前瞬移到 B，使切换目标为 B
+  await page.mouse.move(toX, toY);
+  await page.waitForFunction(({left}) => {
+    const btn = document.querySelector('#libernote-interact-layer .libernote-editor-buttons');
+    return btn && btn.getBoundingClientRect().x > left;
+  }, {left: b.x}, {timeout: 5000});
+  await page.waitForTimeout(100);
+
+  const carried = await page.locator('#libernote-paint-layer .selected-rect-carried-droplet').evaluate(el => ({
+    r: Number(el.getAttribute('r')),
+    opacity: Number(el.getAttribute('opacity')),
+    cx: Number(el.getAttribute('cx')),
+    cy: Number(el.getAttribute('cy')),
+  }));
+  // morph 进行中：分离的液滴保留在指针处，保持分离时的大小
+  expect(carried.r).toBeGreaterThan(8);
+  expect(carried.opacity).toBe(1);
+  expect(Math.abs(carried.cx - toX)).toBeLessThan(3);
+  expect(Math.abs(carried.cy - toY)).toBeLessThan(3);
+
+  await page.waitForTimeout(700);
+  const settled = await page.locator('#libernote-paint-layer .selected-rect-goo-base').evaluate(p => {
+    const r = p.getBBox();
+    return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)];
+  });
+  expect(settled).toEqual([Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)]);
+  // 新选框到达后携带液滴已清除（被吸收）
+  await expect(page.locator('#libernote-paint-layer .selected-rect-carried-droplet')).toHaveCount(0);
+});
+
+test('does not spawn a carried droplet on a fast element sweep', async () => {
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+
+  await page.locator('body').evaluate(() => {
+    for (const [id, left] of [['fast-a', 100], ['fast-b', 420], ['fast-c', 740]]) {
+      const div = document.createElement('div');
+      div.id = id;
+      Object.assign(div.style, {
+        position: 'fixed', left: `${left}px`, top: '180px', width: '240px', height: '140px', background: 'white',
+      });
+      document.body.append(div);
+    }
+  });
+  const a = await page.locator('#fast-a').boundingBox();
+  const c = await page.locator('#fast-c').boundingBox();
+  const fromX = a.x + a.width / 2;
+  const fromY = a.y + a.height / 2;
+  const toX = c.x + c.width / 2;
+  const toY = c.y + a.height / 2;
+
+  await page.mouse.move(fromX, fromY);
+  await page.waitForTimeout(350);
+  // 快速三步扫过 A→C（瞬移速度远超 0.9 px/ms）
+  for (let i = 1; i <= 3; i++) {
+    await page.mouse.move(Math.round(fromX + (toX - fromX) * i / 3), Math.round(toY));
+    await page.waitForTimeout(8);
+  }
+
+  let carriedSeen = false;
+  for (let i = 0; i < 20; i++) {
+    const count = await page.locator('#libernote-paint-layer .selected-rect-carried-droplet').count();
+    if (count > 0) carriedSeen = true;
+    await page.waitForTimeout(20);
+  }
+  expect(carriedSeen).toBe(false);
+});
+
+test('does not render overly thin liquid necks during a fast edge exit', async () => {
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+
+  await page.locator('body').evaluate(() => {
+    const div = document.createElement('div');
+    div.id = 'neck-fast-box';
+    Object.assign(div.style, {
+      position: 'fixed', left: '200px', top: '120px', width: '360px', height: '140px', background: 'white',
+    });
+    document.body.append(div);
+  });
+  const box = await page.locator('#neck-fast-box').boundingBox();
+  const cx = box.x + box.width / 2;
+  const bottom = box.y + box.height;
+  await page.mouse.move(cx, bottom - 40);
+  await page.waitForTimeout(350);
+
+  // 中等速度甩出底边（8 步，约 0.5 px/ms，低于速度抑制阈值），
+  // 新颈宽曲线应保证任何可见帧的颈半径要么为 0、要么 ≥ 2.2px
+  const thinSeen = [];
+  const sampleNeck = async (label) => {
+    const s = await page.evaluate(() => {
+      const n = document.querySelector('#libernote-paint-layer .selected-rect-goo-neck');
+      if (!n) return null;
+      return {r: Number(n.getAttribute('r')), op: Number(n.getAttribute('opacity'))};
+    });
+    if (s && s.r > 0 && s.r < 2.2 && s.op > 0.2) thinSeen.push({label, ...s});
+  };
+  for (let i = 1; i <= 8; i++) {
+    await page.mouse.move(Math.round(cx), Math.round(bottom + (i / 8) * 40));
+    await sampleNeck(`step-${i}`);
+  }
+  for (let i = 0; i < 12; i++) {
+    await sampleNeck(`tail-${i}`);
+    await page.waitForTimeout(12);
+  }
+  expect(thinSeen).toEqual([]);
+});
+
+test('fades the edge bulge smoothly when morphing into an inner element', async () => {
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+
+  await page.locator('body').evaluate(() => {
+    const large = document.createElement('div');
+    large.id = 'bulge-large';
+    Object.assign(large.style, {
+      position: 'fixed', left: '60px', top: '60px', width: '820px', height: '520px', background: 'white', zIndex: '1',
+    });
+    const small = document.createElement('div');
+    small.id = 'bulge-small';
+    Object.assign(small.style, {
+      position: 'fixed', left: '350px', top: '420px', width: '180px', height: '150px', background: '#eef2ff', zIndex: '2',
+    });
+    document.body.append(large, small);
+  });
+  const large = await page.locator('#bulge-large').boundingBox();
+  const small = await page.locator('#bulge-small').boundingBox();
+
+  const bulgeMetric = () => page.evaluate(() => {
+    const p = document.querySelector('#libernote-paint-layer .selected-rect-goo-base');
+    const g = document.querySelector('#libernote-paint-layer [data-liquid-surface="true"]');
+    if (!p || !g) return null;
+    const nums = (p.getAttribute('d').match(/-?\d+(?:\.\d+)?/g) || []).map(Number);
+    const pts = [];
+    for (let i = 0; i < nums.length; i += 2) pts.push({x: nums[i], y: nums[i + 1]});
+    // 底边直线段为第 88~119 点，端点远离锚点保持原位
+    const bottomBase = pts[88]?.y ?? 0;
+    let bulge = 0;
+    for (let i = 88; i <= 119 && i < pts.length; i++) {
+      bulge = Math.max(bulge, pts[i].y - bottomBase);
+    }
+    return {
+      morph: g.classList.contains('selected-rect-morphing'),
+      bulge: Math.round(bulge * 100) / 100,
+    };
+  });
+
+  // 在大框内远离小框处选中大框，再移到底边内侧产生隆起
+  await page.mouse.move(150, 150);
+  await page.waitForFunction(() => {
+    const g = document.querySelector('#libernote-paint-layer [data-liquid-surface="true"]');
+    return g && !g.classList.contains('selected-rect-morphing');
+  }, null, {timeout: 5000});
+  await page.mouse.move(large.x + large.width / 2, large.y + large.height - 8);
+  await page.waitForTimeout(400);
+  expect((await bulgeMetric()).bulge).toBeGreaterThan(5);
+
+  // 慢慢移入小框触发大→小 morph；移动循环内就开始采样，覆盖 morph 全程
+  const toX = small.x + small.width / 2;
+  const toY = small.y + small.height / 2;
+  const samples = [];
+  for (let i = 1; i <= 10; i++) {
+    await page.mouse.move(
+      Math.round(large.x + large.width / 2 + (toX - (large.x + large.width / 2)) * i / 10),
+      Math.round(large.y + large.height - 8 + (toY - (large.y + large.height - 8)) * i / 10),
+    );
+    await page.waitForTimeout(30);
+    const s = await bulgeMetric();
+    if (s) samples.push({t: i * 10, ...s});
+  }
+  // morph 结束后再补采几帧
+  for (let i = 0; i < 20; i++) {
+    const s = await bulgeMetric();
+    if (s) samples.push({t: 100 + i * 10, ...s});
+    if (s && !s.morph && samples.filter(x => x.morph).length > 0 && samples.filter(x => !x.morph).length >= 2) break;
+    await page.waitForTimeout(10);
+  }
+  const morphSamples = samples.filter(s => s.morph);
+  const idleSamples = samples.filter(s => !s.morph);
+  expect(morphSamples.length).toBeGreaterThanOrEqual(2);
+  // 隆起应在 morph 结束前衰减，而不是结束瞬间消失
+  expect(morphSamples[morphSamples.length - 1].bulge).toBeLessThan(3);
+  // 最后一帧 morph 与第一帧 idle 之间不能有跳变
+  if (morphSamples.length > 0 && idleSamples.length > 0) {
+    expect(Math.abs(morphSamples[morphSamples.length - 1].bulge - idleSamples[0].bulge)).toBeLessThanOrEqual(1.5);
+  }
+});
+
+test('does not carry a droplet when drilling into a child', async () => {
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+
+  await page.locator('body').evaluate(() => {
+    const parent = document.createElement('div');
+    parent.id = 'carry-parent';
+    Object.assign(parent.style, {
+      position: 'fixed', left: '100px', top: '180px', width: '420px', height: '240px', background: 'white',
+    });
+    const child = document.createElement('div');
+    child.id = 'carry-child';
+    Object.assign(child.style, {
+      position: 'fixed', left: '140px', top: '220px', width: '160px', height: '100px', background: '#eef2ff',
+    });
+    parent.append(child);
+    document.body.append(parent);
+  });
+  const parent = await page.locator('#carry-parent').boundingBox();
+  const child = await page.locator('#carry-child').boundingBox();
+  await page.mouse.move(parent.x + parent.width / 2, parent.y + parent.height / 2);
+  await page.waitForTimeout(350);
+  await page.mouse.move(child.x + child.width / 2, child.y + child.height / 2);
+  await page.waitForTimeout(100);
+  const opacity = Number(await page.locator('#libernote-paint-layer .selected-rect-goo-droplet').getAttribute('opacity'));
+  expect(opacity).toBe(0);
 });
 
 test('keeps only the clipped droplet glow and removes the rigid slanted ellipse glows', async () => {

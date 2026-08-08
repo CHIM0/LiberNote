@@ -138,8 +138,13 @@ function ElementSelector() {
             if(!pendingPointerState) return;
             const state = pendingPointerState;
             pendingPointerState = null;
-            setTranslate(state.translate);
-            setPointPosition(state.point);
+            // 值未变化时返回旧引用，让 React 跳过重渲染（静止/框内深部时零开销）
+            setTranslate(prev => (
+                prev.x === state.translate.x && prev.y === state.translate.y ? prev : state.translate
+            ));
+            setPointPosition(prev => (
+                prev.x === state.point.x && prev.y === state.point.y ? prev : state.point
+            ));
         };
         const schedulePointerState = (translate, point) => {
             pendingPointerState = {translate, point};
