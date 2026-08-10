@@ -102,3 +102,24 @@ $motion: cubic-bezier(.22, 1, .36, 1);
         }
     }
 }
+
+@media (prefers-color-scheme: dark){
+    .libernote-button{
+        border-color: rgba(224,228,242,.15);
+        background: rgba(35,39,51,.82);
+        color: #e8eaf2;
+        box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 3px 10px rgba(0,0,0,.28);
+    }
+
+    .libernote-button-normal-hover,
+    .libernote-button-active-hover{
+        background: rgba(53,58,75,.96);
+        box-shadow: inset 0 1px 0 rgba(255,255,255,.09), 0 8px 20px rgba(0,0,0,.34);
+    }
+
+    .libernote-button-active,
+    .libernote-button-active-hover{ border-color: rgba(132,149,255,.42); background: rgba(103,121,244,.18); color: #9eabff; }
+    .libernote-button-pressed{ background: rgba(21,24,32,.94); box-shadow: inset 0 1px 4px rgba(0,0,0,.44); }
+    .libernote-button-disabled{ border-color: transparent; background: transparent; color: rgba(232,235,246,.30); }
+    .libernote-dropdown{ border-color: rgba(224,228,242,.15); background: rgba(35,39,51,.92); box-shadow: 0 9px 24px rgba(0,0,0,.36); }
+}

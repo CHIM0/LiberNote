@@ -37,10 +37,7 @@ function dispatchEvent(request, sendResponse) {
 }
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     const success = dispatchEvent(request, sendResponse);
-    if (!success) {
-        sendResponse(new ChromeMessage('Default Response'));
-    }
-    return true;
+    return success;
 });
 // content scripts 发送和监听消息
 class ContentClient {

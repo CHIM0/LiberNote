@@ -12,11 +12,9 @@
 }
 #libernote-interact-layer {
     position: fixed;
-    top: 0;
-    left: 0;
-    width: 0;
-    height: 0;
+    inset: 0;
     overflow: visible;
     z-index: 10000;
+    pointer-events: none;
     @include nomalize.apply;
 }

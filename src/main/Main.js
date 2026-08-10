@@ -15,6 +15,7 @@ import {
   Tag,
   Trash,
   UploadSimple,
+  Warning,
   X,
 } from '@phosphor-icons/react';
 import './main.scss';
@@ -24,6 +25,7 @@ import RichTextEditor, {CommentContent} from '../components/RichTextEditor';
 import {commentToPlainText, sanitizeCommentHtml} from '../domain/richText';
 import {isValidDomSnapshot} from '../domain/domSnapshot';
 import {NotesStorage} from '../utils';
+import {ChromeMessage, contentClient} from '../chrome';
 
 const COLORS = {
   default: {label: '珊瑚', value: '#ff7c70', soft: 'rgba(255, 124, 112, .14)'},
@@ -54,6 +56,27 @@ function noteExcerpt(note) {
   return note.type === 'element' ? '保存的网页元素' : '保存的文本片段';
 }
 
+function isUnmounted(note) {
+  return note?.mountState === 'missing' || note?.mountState === 'ambiguous';
+}
+
+function mountReasonText(note) {
+  const reasons = {
+    'text-not-found': '找不到与保存内容一致的文本',
+    'text-context-mismatch': '找到相同文本，但前后文与保存时不一致',
+    'text-multiple-matches': '页面中存在多处相同文本，无法确定挂载位置',
+    'content-mismatch': '候选元素的内容与保存时差异过大',
+    'semantic-mismatch': '候选元素的链接、图片或无障碍语义与保存时不一致',
+    'context-mismatch': '候选元素的周边内容与保存时不一致',
+    'no-confident-match': '没有找到足够可信的匹配元素',
+    'multiple-similar-matches': '存在多个相似候选，无法确定挂载位置',
+    'different-page': '页面路径已改变',
+    'unsupported-anchor': '锚点版本不受支持',
+    'invalid-anchor': '锚点数据不完整或已损坏',
+  };
+  return reasons[note?.mountReason] ?? '挂载状态未知';
+}
+
 function pageTitle(pathname = '/') {
   if (pathname === '/') return '首页';
   const segment = pathname.split('/').filter(Boolean).at(-1) ?? pathname;
@@ -79,15 +102,26 @@ function formatTime(note) {
 function initialRoute() {
   const match = window.location.hash.match(/^#\/notes\/([^/]+)\/(.*)$/);
   if (!match) return {};
+  const [encodedPath, query = ''] = match[2].split('?');
+  const params = new URLSearchParams(query);
   return {
     hostname: decodeURIComponent(match[1]),
-    pathname: `/${match[2].replaceAll('-LN-', '/')}`.replace('//', '/'),
+    pathname: `/${encodedPath.replaceAll('-LN-', '/')}`.replace('//', '/'),
+    mountFilter: params.get('mount') === 'unmounted' ? 'unmounted' : 'all',
   };
 }
 
-function openOriginal(note) {
+async function openOriginal(note) {
   const url = note.url ?? `https://${note.hostname}${note.pathname}`;
-  if (globalThis.chrome?.tabs?.create) chrome.tabs.create({url});
+  if (globalThis.chrome?.runtime?.sendMessage) {
+    const response = await contentClient.sendMessage(new ChromeMessage('open-note', {
+      url,
+      noteid: note.noteid,
+      hostname: note.hostname,
+      pathname: note.pathname,
+    }));
+    if(!response?.ok && globalThis.chrome?.tabs?.create) chrome.tabs.create({url});
+  }
   else window.open(url, '_blank', 'noopener,noreferrer');
 }
 
@@ -133,7 +167,7 @@ function NoteDetail({note, onChange, onDelete, onCloseMobile}) {
         <ArrowLeft size={19} />
       </button>
       <span>{note.hostname}</span><span className="breadcrumb-separator">›</span><span>{pageTitle(note.pathname)}</span>
-      <button type="button" className="icon-button detail-open-icon" aria-label="打开原页面" onClick={() => openOriginal(note)}>
+      <button type="button" className="icon-button detail-open-icon" aria-label="在原页面定位笔记" onClick={() => openOriginal(note)}>
         <ArrowSquareOut size={19} />
       </button>
     </header>
@@ -150,7 +184,7 @@ function NoteDetail({note, onChange, onDelete, onCloseMobile}) {
           <button type="button" className="glass-button accent-button" onClick={() => editing ? save() : setEditing(true)}>
             {editing ? <Check size={17} weight="bold" /> : <PencilSimple size={17} />}<span>{editing ? '完成' : '编辑'}</span>
           </button>
-          <button type="button" className="glass-button" onClick={() => openOriginal(note)}><ArrowSquareOut size={17} /><span>打开原页面</span></button>
+          <button type="button" className="glass-button" onClick={() => openOriginal(note)}><ArrowSquareOut size={17} /><span>定位到原页面</span></button>
           <button
             type="button"
             className={`icon-button${note.favorite ? ' icon-button-active' : ''}`}
@@ -161,6 +195,11 @@ function NoteDetail({note, onChange, onDelete, onCloseMobile}) {
           </button>
         </div>
       </div>
+
+      {isUnmounted(note) && <div className="mount-warning-banner" role="status">
+        <Warning size={17} weight="fill" aria-hidden="true" />
+        <span>未能挂载：{mountReasonText(note)}</span>
+      </div>}
 
       {editing ? <RichTextEditor
         className="note-comment-editor"
@@ -210,7 +249,7 @@ function NoteDetail({note, onChange, onDelete, onCloseMobile}) {
       </section>
 
       {(hasDomSnapshot || note.pic) && <section className="source-section page-preview-section">
-        <div className="section-heading"><h2>页面预览</h2><button type="button" onClick={() => openOriginal(note)}>在页面中查看 <ArrowSquareOut size={15} /></button></div>
+        <div className="section-heading"><h2>页面预览</h2><button type="button" onClick={() => openOriginal(note)}>定位到笔记 <ArrowSquareOut size={15} /></button></div>
         <div className="page-preview">
           {hasDomSnapshot ? <DomSnapshotFrame snapshot={note.domSnapshot} /> : <img className="element-note-pic" data-screenshot-fallback="true" src={note.pic} alt="保存的网页元素" />}
           <div className="page-preview-copy"><strong>{pageTitle(note.pathname)}</strong><span>{note.hostname}{note.pathname}</span></div>
@@ -236,14 +275,17 @@ function Main() {
   const [type, setType] = useState('all');
   const [tag, setTag] = useState('all');
   const [style, setStyle] = useState('all');
-  const [status, setStatus] = useState('');
+  const [mountFilter, setMountFilter] = useState(route.mountFilter ?? 'all');
+  const [notice, setNotice] = useState('');
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
 
   useEffect(() => {
     NotesStorage.getAllNotes().then(result => {
       setNotes(result);
-      const routed = result.find(note => note.hostname === route.hostname && note.pathname === route.pathname);
+      const routed = result.find(note => note.hostname === route.hostname
+        && note.pathname === route.pathname
+        && (route.mountFilter !== 'unmounted' || isUnmounted(note)));
       setSelectedNoteId(current => current && result.some(note => note.noteid === current) ? current : routed?.noteid ?? result[0]?.noteid ?? null);
     });
   }, [dataVersion]);
@@ -259,6 +301,7 @@ function Main() {
       if (site !== 'all' && note.hostname !== site) return false;
       if (type !== 'all' && note.type !== type) return false;
       if (style !== 'all' && (note.style ?? 'default') !== style) return false;
+      if (mountFilter === 'unmounted' && !isUnmounted(note)) return false;
       if (tag !== 'all' && !(note.tags ?? []).includes(tag)) return false;
       if (!normalizedQuery) return true;
       return [noteTitle(note), noteExcerpt(note), note.hostname, note.pathname, ...(note.tags ?? [])]
@@ -268,7 +311,7 @@ function Main() {
       const rightTime = new Date(right.updatedAt ?? right.createdAt ?? 0).getTime();
       return rightTime - leftTime;
     });
-  }, [notes, query, scope, site, type, style, tag]);
+  }, [notes, query, scope, site, type, style, tag, mountFilter]);
 
   useEffect(() => {
     if (selectedNoteId && filtered.some(note => note.noteid === selectedNoteId)) return;
@@ -298,7 +341,7 @@ function Main() {
     setMobileDetailOpen(false);
   };
   const clearFilters = () => {
-    setQuery(''); setSite('all'); setType('all'); setTag('all'); setStyle('all'); setScope('all');
+    setQuery(''); setSite('all'); setType('all'); setTag('all'); setStyle('all'); setScope('all'); setMountFilter('all');
   };
 
   const downloadHandle = async () => {
@@ -317,9 +360,9 @@ function Main() {
     try {
       await NotesStorage.importData(JSON.parse(await selectedFile.text()));
       setDataVersion(version => version + 1);
-      setStatus('备份已导入');
+      setNotice('备份已导入');
     } catch (error) {
-      setStatus(`导入失败：${error.message}`);
+      setNotice(`导入失败：${error.message}`);
     } finally {
       event.target.value = '';
     }
@@ -342,7 +385,7 @@ function Main() {
       <div className="sidebar-footer">
         <button type="button" className="sidebar-utility" onClick={downloadHandle}><DownloadSimple size={18} />导出备份</button>
         <label className="sidebar-utility"><UploadSimple size={18} />导入备份<input type="file" accept="application/json" onChange={fileHandler} /></label>
-        {status && <p role="status">{status}</p>}
+        {notice && <p role="status">{notice}</p>}
       </div>
     </aside>
 
@@ -355,6 +398,7 @@ function Main() {
         <label><FileText size={17} /><select aria-label="筛选类型" value={type} onChange={event => setType(event.target.value)}><option value="all">类型</option><option value="element">元素笔记</option><option value="range">文本笔记</option></select></label>
         <label><Tag size={17} /><select aria-label="筛选标签" value={tag} onChange={event => setTag(event.target.value)}><option value="all">标签</option>{tags.map(tagValue => <option value={tagValue} key={tagValue}>{tagValue}</option>)}</select></label>
         <label><Palette size={17} /><select aria-label="筛选颜色" value={style} onChange={event => setStyle(event.target.value)}><option value="all">颜色</option>{Object.entries(COLORS).map(([name, color]) => <option value={name} key={name}>{color.label}</option>)}</select></label>
+        <label><Warning size={17} /><select aria-label="筛选挂载状态" value={mountFilter} onChange={event => setMountFilter(event.target.value)}><option value="all">状态</option><option value="unmounted">未挂载</option></select></label>
         <button type="button" className="clear-filter" onClick={clearFilters}>清除筛选</button>
         <span className="result-count">{filtered.length} 条</span>
       </div>
@@ -363,7 +407,7 @@ function Main() {
         <section className="note-list-pane" aria-label="笔记列表">
           <div className="list-heading"><h1>{scope === 'favorites' ? '收藏' : '所有笔记'}</h1><span>{grouped.length} 个页面</span></div>
           {grouped.length ? grouped.map(group => <section className="page-group" key={`${group.hostname}${group.pathname}`}>
-            <header><div><strong>{pageTitle(group.pathname)}</strong><span>{group.hostname}{group.pathname}</span></div><small>{group.notes.length}</small></header>
+            <header><div><strong>{pageTitle(group.pathname)}</strong><span>{group.hostname}{group.pathname}</span></div><small>{group.notes.length} 条{group.notes.some(isUnmounted) ? ` · ${group.notes.filter(isUnmounted).length} 未挂载` : ''}</small></header>
             {group.notes.map(note => {
               const color = COLORS[note.style] ?? COLORS.default;
               return <button
@@ -373,12 +417,15 @@ function Main() {
                 key={note.noteid}
                 onClick={() => {setSelectedNoteId(note.noteid); setMobileDetailOpen(true);}}
               >
-                <span className="color-dot" style={{background: color.value}} />
+                <span className="note-row-mark">
+                  <span className="color-dot" style={{background: color.value}} />
+                  {isUnmounted(note) && <Warning size={16} weight="fill" className="mount-warning" aria-label="未能挂载" />}
+                </span>
                 <span className="note-row-copy"><strong>{noteTitle(note)}</strong><small>{noteExcerpt(note)}</small></span>
                 <span className="note-row-meta"><small>{note.type === 'element' ? '元素笔记' : '文本笔记'}</small><time>{formatTime(note)}</time></span>
               </button>;
             })}
-          </section>) : <div className="empty-results"><MagnifyingGlass size={32} weight="duotone" /><h2>没有匹配的笔记</h2><p>换一个关键词或清除筛选条件。</p><button type="button" onClick={clearFilters}>清除筛选</button></div>}
+          </section>) : <div className="empty-results"><MagnifyingGlass size={32} weight="duotone" /><h2>{mountFilter === 'unmounted' ? '没有未挂载的笔记' : '没有匹配的笔记'}</h2><p>{mountFilter === 'unmounted' ? '当前筛选条件下没有状态为未挂载的笔记。' : '换一个关键词或清除筛选条件。'}</p><button type="button" onClick={clearFilters}>清除筛选</button></div>}
         </section>
         <div className={mobileDetailOpen ? 'detail-pane mobile-detail-open' : 'detail-pane'}>
           <NoteDetail note={selectedNote} onChange={updateNote} onDelete={deleteNote} onCloseMobile={() => setMobileDetailOpen(false)} />

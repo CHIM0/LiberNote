@@ -1,12 +1,20 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {ListBullets} from '@phosphor-icons/react';
+import {CaretDown, CaretUp, ListBullets} from '@phosphor-icons/react';
 import {MARK_COLORS, selectableElementAtPoint, isAncestorElement} from './touch';
 
 // 手指从当前预览元素移到其祖先容器上时，需要停留这么久才切换预览，
 // 避免只是划过容器留白就瞬间把选框放大成整个容器。
 const ANCESTOR_DWELL_MS = 200;
 
-function TouchColorPalette({disabled = false, onPreview, onComplete, onCancel, onOpenNotebook}) {
+function TouchColorPalette({
+    disabled = false,
+    onPreview,
+    onComplete,
+    onCancel,
+    onOpenNotebook,
+    railExpanded = false,
+    onToggleRail = () => {},
+}) {
     const activeDrag = useRef(null);
     const activeListeners = useRef(null);
     const callbacks = useRef({onPreview, onComplete, onCancel});
@@ -148,6 +156,18 @@ function TouchColorPalette({disabled = false, onPreview, onComplete, onCancel, o
             data-testid="libernote-touch-palette"
             aria-label="拖动颜色到页面元素上创建笔记"
         >
+            <button
+                type="button"
+                className={`libernote-touch-notebook-button libernote-touch-rail-button${railExpanded ? ' libernote-touch-rail-button-active' : ''}`}
+                aria-label={railExpanded ? '收起笔记位置轨道' : '展开笔记位置轨道'}
+                aria-expanded={railExpanded}
+                onPointerDown={event => event.stopPropagation()}
+                onClick={onToggleRail}
+            >
+                {railExpanded
+                    ? <CaretDown size={18} weight="bold" aria-hidden="true" />
+                    : <CaretUp size={18} weight="bold" aria-hidden="true" />}
+            </button>
             <button
                 type="button"
                 className="libernote-touch-notebook-button"

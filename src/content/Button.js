@@ -3,7 +3,7 @@ import "./button-style.scss";
 // triggerKey 触发按键
 // handler 触发执行事件
 // switcher 按键状态切换 参数 true false, true表示active状态 false表示非active
-function Button({handler, children, ariaLabel}) {
+function Button({handler, children, ariaLabel, ariaExpanded}) {
     // normal: 未触发状态
     // normal-hover: 未触发时 鼠标悬浮状态
     // pressed： 按下状态，按键长按中，鼠标按下途中可以触发
@@ -59,13 +59,21 @@ function Button({handler, children, ariaLabel}) {
         if(handledTouch.current) return;
         handler();
     }
+    function keyDownHandler(event){
+        if(event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        handler();
+    }
     return (
     <div className={`libernote-button libernote-button-${state}`}
         role="button"
+        tabIndex={0}
         aria-label={ariaLabel}
+        aria-expanded={ariaExpanded}
         onPointerDown={touchPointerDown}
         onPointerUp={touchPointerUp}
         onClick={clickHandler}
+        onKeyDown={keyDownHandler}
         onMouseDown={eventHandler}
         onMouseUp={eventHandler}
         onMouseEnter={eventHandler}

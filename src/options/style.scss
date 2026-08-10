@@ -1,0 +1,38 @@
+:root {
+  color-scheme: light;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+}
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  background: #f7f8fc;
+  color: #171923;
+}
+
+.box {
+  padding: 24px;
+}
+
+.box button {
+  min-height: 38px;
+  padding: 0 13px;
+  border: 1px solid rgba(43, 48, 66, .18);
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; }
+
+  body {
+    background: #11131a;
+    color: #f0f2f8;
+  }
+
+  .box button {
+    border-color: rgba(224, 228, 242, .17);
+    background: #1f232e;
+  }
+}

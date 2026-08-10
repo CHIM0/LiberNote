@@ -1,17 +1,17 @@
 import React,{useEffect, useState, useRef} from 'react';
 import {flushSync} from 'react-dom';
-import {ListBullets, NotePencil, PencilSimple, Power, Trash} from '@phosphor-icons/react';
+import {CaretDown, CaretUp, ListBullets, NotePencil, PencilSimple, Power, Trash} from '@phosphor-icons/react';
 import eventBus from './eventBus';
 import "./editor-style.scss";
 import SwitchButton from './switchButton';
 import Button from './Button';
 import RichTextEditor from '../components/RichTextEditor';
-import {commentToPlainText, sanitizeCommentHtml} from '../domain/richText';
+import {sanitizeCommentHtml} from '../domain/richText';
 import {contentClient, ChromeMessage} from '../chrome'
 import { Sticker } from './sticker';
 import { mergeAll } from './sticker/geometry';
 import TouchColorPalette from './TouchColorPalette';
-import TouchNotePreview from './TouchNotePreview';
+import DesktopNoteNavigator from './DesktopNoteNavigator';
 import {isTouchInput, MARK_COLORS} from './touch';
     // 创建文本选择框
 function Editor({rects}) {
@@ -33,8 +33,12 @@ function Editor({rects}) {
     const [isSticked, setIsSticked] = useState(false);
     const isStickedRef = useRef(false);
     const [isTextEditorOpen, setIsTextEditorOpen] = useState(false);
-    const [touchNotes, setTouchNotes] = useState([]);
-    const [previewNote, setPreviewNote] = useState(null);
+    const [mountedNotes, setMountedNotes] = useState([]);
+    const [mountSummary, setMountSummary] = useState({ready:false,total:0,mounted:0,unmounted:0,unknown:0});
+    const [noteRailExpanded, setNoteRailExpanded] = useState(false);
+    const [focusNoteId, setFocusNoteId] = useState(null);
+    const [touchEditRequest, setTouchEditRequest] = useState(null);
+    const touchEditRequestSequence = useRef(0);
     function stopPropagation(event){
         event.stopPropagation()
     }
@@ -44,6 +48,15 @@ function Editor({rects}) {
     function onMouseLeaveHandler(event) {
         switchElementSelector(false)
         // setCurSelectedElement(null);
+    }
+    function noteNavigationEnter(event){
+        stopPropagation(event);
+        onMouseLeaveHandler(event);
+    }
+    function noteNavigationLeave(event){
+        stopPropagation(event);
+        if(event.relatedTarget?.closest?.('.libernote-note-navigation-surface')) return;
+        onMouseEnterHandler(event);
     }
     function wheelHandler(e) {
         // 判断向上滚动还是向下滚动 并赋予合适的退出动画
@@ -56,6 +69,11 @@ function Editor({rects}) {
     }
     function currentSticker(){
         return stickers[window.location.hostname+window.location.pathname];
+    }
+    function requestTouchEdit(noteid){
+        if(!touchMode || !noteid) return;
+        touchEditRequestSequence.current += 1;
+        setTouchEditRequest({noteid, requestId:touchEditRequestSequence.current});
     }
     function clickEventHandler(stylename = 'blue'){
         // event.preventDefault();
@@ -83,6 +101,13 @@ function Editor({rects}) {
             setCurSelectedNoteid(noteid)
             setCurComment('');
             setIsTextEditorOpen(false);
+            if(touchMode){
+                requestTouchEdit(noteid);
+                setCurSelectedElement(null);
+                setCurSelectedNoteid(null);
+                setIsSticked(false);
+                isStickedRef.current = false;
+            }
         }
         // saveElementAsPic(curSelectedElement);
     }
@@ -100,7 +125,6 @@ function Editor({rects}) {
             setIsSticked(false);
             isStickedRef.current = false;
             setIsTextEditorOpen(false);
-            setPreviewNote(null);
         }
     }
     function clickEditHandler(){
@@ -240,7 +264,7 @@ function Editor({rects}) {
                 let pathname = window.location.pathname;
                 if(!stickers[hostname+pathname]){
                     // 若没有现有sticker，则创建一个
-                    let sticker = new Sticker(setTriggerRanges, {onNotesChange:setTouchNotes});
+                    let sticker = new Sticker(setTriggerRanges, {onNotesChange:setMountedNotes, onMountStateChange:setMountSummary});
                     setStickers({...stickers, [hostname+pathname]:sticker});
                 }else{
                     // 若有sticker，则直接沿用
@@ -283,9 +307,29 @@ function Editor({rects}) {
             }, 500);
         }
     }
-    function openMainpage(){
-        contentClient.sendMessage(new ChromeMessage('open', {url:`/main.html#/notes/${window.location.hostname}/${window.location.pathname.split('/').join('-LN-')}`}));
+    function openNotebook(filterUnmounted = false){
+        const mountQuery = filterUnmounted ? '?mount=unmounted' : '';
+        contentClient.sendMessage(new ChromeMessage('open', {url:`/main.html#/notes/${window.location.hostname}/${window.location.pathname.split('/').join('-LN-')}${mountQuery}`}));
     }
+    function openMainpage(){
+        openNotebook(false);
+    }
+    const mountIndicatorState = !mountSummary.ready || mountSummary.total === 0
+        ? 'off'
+        : mountSummary.unmounted > 0
+            ? 'yellow'
+            : 'green';
+    const compactMountCount = value => value > 99 ? '99+' : String(value);
+    const mountCountText = mountSummary.ready
+        ? `${compactMountCount(mountSummary.mounted)}/${compactMountCount(mountSummary.total)}`
+        : '–';
+    const mountIndicatorLabel = !mountSummary.ready
+        ? '正在检查笔记挂载状态'
+        : mountSummary.total === 0
+            ? '当前页面没有笔记，点击打开笔记列表'
+            : mountSummary.unmounted > 0
+                ? `已挂载 ${mountSummary.mounted} 条，共 ${mountSummary.total} 条，${mountSummary.unmounted} 条未挂载，点击打开笔记列表`
+                : `已挂载 ${mountSummary.mounted} 条，共 ${mountSummary.total} 条，点击打开笔记列表`;
     function onColorSelector(color){
         if(curSelectedElement instanceof Range){
             stickers[window.location.hostname+window.location.pathname].refreshRange(curSelectedElement, curSelectedNoteid, {stylename:color});
@@ -300,7 +344,6 @@ function Editor({rects}) {
         const sticker = currentSticker();
         if(!sticker) return;
         eventBus.emit('touch-selection-finish');
-        setPreviewNote(null);
 
         const existing = sticker.checksticker(element) ?? {};
         let noteid = existing.noteid;
@@ -310,14 +353,7 @@ function Editor({rects}) {
             noteid = sticker.stickElement(element, color);
         }
 
-        flushSync(() => {
-            setCurSelectedElement(element);
-            setCurSelectedNoteid(noteid);
-            setCurComment(existing.comment ?? '');
-            setIsSticked(true);
-            isStickedRef.current = true;
-            setIsTextEditorOpen(true);
-        });
+        flushSync(() => requestTouchEdit(noteid));
     }
     function cancelTouchSelection(){
         eventBus.emit('touch-selection-finish');
@@ -343,19 +379,6 @@ function Editor({rects}) {
         }else if(curSelectedElement instanceof Element){
             sticker.changeElementComment(curSelectedElement, curSelectedNoteid, value);
         }
-        const noteState = sticker.checksticker(curSelectedElement, curSelectedNoteid) ?? {};
-        const plainText = commentToPlainText(value);
-        setTouchNotes(notes => {
-            const remaining = notes.filter(item => item.noteid !== curSelectedNoteid);
-            if(!plainText) return remaining;
-            return [...remaining, {
-                type:curSelectedElement instanceof Range ? 'range' : 'element',
-                target:curSelectedElement,
-                noteid:curSelectedNoteid,
-                comment:value,
-                stylename:noteState.stylename ?? 'default',
-            }];
-        });
         setCurComment(value);
     }
     const saveAndCloseComment = ()=>{
@@ -380,34 +403,49 @@ function Editor({rects}) {
         let hostname = window.location.hostname;
         let pathname = window.location.pathname;
         setTimeout(()=>{
-            let sticker = new Sticker(setTriggerRanges, {onNotesChange:setTouchNotes});
+            let sticker = new Sticker(setTriggerRanges, {onNotesChange:setMountedNotes, onMountStateChange:setMountSummary});
             setStickers({...stickers, [hostname+pathname]:sticker});
         },500);
     },[])
-    function openTouchPreview(noteItem){
-        setIsTextEditorOpen(false);
-        setCurSelectedElement(null);
-        setPreviewNote(noteItem);
-    }
-    function closeTouchPreview(){
-        setPreviewNote(null);
-    }
-    function editTouchPreview(noteItem){
-        flushSync(() => {
-            setPreviewNote(null);
-            setCurSelectedElement(noteItem.target);
-            setCurSelectedNoteid(noteItem.noteid);
-            setCurComment(noteItem.comment);
-            setIsSticked(true);
-            isStickedRef.current = true;
-            setIsTextEditorOpen(true);
+    useEffect(()=>{
+        let cancelled = false;
+        contentClient.sendMessage(new ChromeMessage('consume-note-navigation', {
+            hostname:window.location.hostname,
+            pathname:window.location.pathname,
+        })).then(response => {
+            if(!cancelled && response?.noteid) setFocusNoteId(response.noteid);
         });
+        return ()=>{ cancelled = true; };
+    },[origin]);
+    function saveTouchPreviewNote(noteItem, comment){
+        const sticker = currentSticker();
+        if(!sticker) return;
+        const value = sanitizeCommentHtml(comment);
+        if(noteItem.type === 'range') sticker.changeRangeComment(noteItem.target, noteItem.noteid, value);
+        else sticker.changeElementComment(noteItem.target, noteItem.noteid, value);
+    }
+    function deleteTouchPreviewNote(noteItem){
+        const sticker = currentSticker();
+        if(!sticker) return;
+        if(noteItem.type === 'range'){
+            sticker.removeRange(noteItem.target, noteItem.noteid);
+            setTriggerRanges(current => current.filter(item => item.noteid !== noteItem.noteid));
+        }else{
+            sticker.removeElement(noteItem.target);
+        }
+        setTouchEditRequest(current => current?.noteid === noteItem.noteid ? null : current);
+    }
+    function changeTouchPreviewColor(noteItem, color){
+        const sticker = currentSticker();
+        if(!sticker) return;
+        if(noteItem.type === 'range') sticker.refreshRange(noteItem.target, noteItem.noteid, {stylename:color});
+        else sticker.refreshElement(noteItem.target, noteItem.noteid, {stylename:color});
     }
     // TODO 鼠标进入editor之后复原selector状态
     return (
     <>
         {/* 交互区域 */}
-        {!touchMode &&
+        {!touchMode && isopen &&
             triggerRanges.map(triggerRange=>{
                 let range = triggerRange.range;
                 let noteid = triggerRange.noteid;
@@ -423,8 +461,8 @@ function Editor({rects}) {
         }
         {/* 悬浮按钮 */}
         {
-            curSelectedElement?
-            <div ref={editorButtons} className={`libernote-editor-buttons${touchMode ? ' libernote-editor-buttons-touch' : ''}`} style={touchMode ? undefined : {
+            !touchMode && curSelectedElement?
+            <div ref={editorButtons} className="libernote-editor-buttons" style={{
                     left:isSticked?curSelectedElement.getBoundingClientRect().left+curSelectedElement.getBoundingClientRect().width - 230:curSelectedElement.getBoundingClientRect().left+curSelectedElement.getBoundingClientRect().width - 50,
                     top:curSelectedElement.getBoundingClientRect().top+curSelectedElement.getBoundingClientRect().height-3,
             }} onMouseOver={stopPropagation} onMouseMove={stopPropagation}>
@@ -437,7 +475,7 @@ function Editor({rects}) {
                                     onSave={saveAndCloseComment}
                                     onBlur={editorBlurHandler}
                                     placeholder="写下笔记…"
-                                    compact={touchMode}
+                                    compact={false}
                                 />
                             </div>):null
                         }
@@ -461,35 +499,76 @@ function Editor({rects}) {
                     </>
             </div> : null
         }
+        {touchMode && curSelectedElement && !isSticked && <div
+            className="libernote-touch-text-note-action"
+            onPointerDown={stopPropagation}
+        >
+            <Button handler={clickEventHandler} ariaLabel="创建笔记">
+                <NotePencil size={19} />
+            </Button>
+        </div>}
         {touchMode && <TouchColorPalette
             disabled={!currentSticker()}
             onPreview={previewTouchSelection}
             onComplete={completeTouchSelection}
             onCancel={cancelTouchSelection}
             onOpenNotebook={openMainpage}
+            railExpanded={noteRailExpanded}
+            onToggleRail={()=>setNoteRailExpanded(value => !value)}
         />}
-        {touchMode && <TouchNotePreview
-            notes={touchNotes}
-            activeNote={previewNote}
-            onOpen={openTouchPreview}
-            onClose={closeTouchPreview}
-            onEdit={editTouchPreview}
-        />}
+        <DesktopNoteNavigator
+            notes={mountedNotes}
+            expanded={noteRailExpanded}
+            onOpenNotebook={openNotebook}
+            unmountedCount={mountSummary.unmounted}
+            focusNoteId={focusNoteId}
+            navigationReady={mountSummary.ready && mountedNotes.length >= mountSummary.mounted}
+            pageKey={origin}
+            onFocusHandled={() => setFocusNoteId(null)}
+            proximityEnabled={!touchMode && !isopen && !isTextEditorOpen}
+            touchMode={touchMode}
+            editRequest={touchMode ? touchEditRequest : null}
+            onEditRequestHandled={requestId => setTouchEditRequest(current => (
+                current?.requestId === requestId ? null : current
+            ))}
+            onSaveNote={touchMode ? saveTouchPreviewNote : undefined}
+            onDeleteNote={touchMode ? deleteTouchPreviewNote : undefined}
+            onChangeNoteColor={touchMode ? changeTouchPreviewColor : undefined}
+            onInteractionEnter={noteNavigationEnter}
+            onInteractionLeave={noteNavigationLeave}
+            onInteractionEvent={stopPropagation}
+            onInteractionExit={onMouseEnterHandler}
+        />
         {/* 全局状态栏 */}
         {!touchMode && <div className={`libernote-editor`} onClick={stopPropagation} onMouseOver={stopPropagation} onMouseMove={stopPropagation} onMouseEnter={onMouseLeaveHandler} onMouseLeave={onMouseEnterHandler}>
             <div className={`libernote-editor-main libernote-editor-close`}>
             </div>
             <div className='libernote-editor-bottom-middle'>
-                <Button handler={openMainpage} ariaLabel="打开笔记列表">
-                    <ListBullets size={19} />
-                </Button>
-                {/* <SwitchButton triggerKey={'r'} handler={()=>{}} switcher={(res)=>{setIsRead}}>
-                    <img className="libernote-button-img"  src={shutdown} alt=""/>
-                </SwitchButton> */}
                 <SwitchButton triggerKey={'e'} ariaLabel="切换元素选择" handler={()=>{}} switcher={(res)=>{setIsopen(res);}}>
                     <Power size={19} />
                 </SwitchButton>
+                <Button handler={openMainpage} ariaLabel="打开笔记列表">
+                    <ListBullets size={19} />
+                </Button>
+                <Button
+                    handler={openMainpage}
+                    ariaLabel={mountIndicatorLabel}
+                >
+                    <span className="libernote-mount-summary" aria-hidden="true">
+                        <span className={`libernote-mount-indicator libernote-mount-indicator-${mountIndicatorState}`} />
+                        <span className="libernote-mount-count">{mountCountText}</span>
+                    </span>
+                </Button>
             </div>
+            <button
+                type="button"
+                className={`libernote-note-rail-trigger${noteRailExpanded ? ' libernote-note-rail-trigger-expanded' : ''}`}
+                aria-label={noteRailExpanded ? '收起笔记位置轨道' : '展开笔记位置轨道'}
+                aria-expanded={noteRailExpanded}
+                onClick={()=>setNoteRailExpanded(value => !value)}
+            >
+                {noteRailExpanded ? <CaretDown size={17} weight="bold" /> : <CaretUp size={17} weight="bold" />}
+            </button>
         </div>}
     </>)
 }

@@ -41,6 +41,47 @@ const CAPTURED_ANIMATION_STYLE_PROPERTIES = [
 const INTERACTION_PSEUDO_PATTERN = /:(hover|active|focus-visible|focus-within|focus|checked|target|enabled|disabled|indeterminate|valid|invalid)\b/;
 const INTERACTION_PSEUDO_GLOBAL_PATTERN = /:(hover|active|focus-visible|focus-within|focus|checked|target|enabled|disabled|indeterminate|valid|invalid)\b/g;
 
+function parseRgbColor(value) {
+    const match = String(value ?? '').trim().match(/^rgba?\(([^)]+)\)$/i);
+    if (!match) return null;
+    const parts = match[1].split(/[\s,\/]+/).filter(Boolean);
+    if (parts.length < 3) return null;
+    const channel = part => part.endsWith('%')
+        ? Math.max(0, Math.min(255, Number.parseFloat(part) * 2.55))
+        : Math.max(0, Math.min(255, Number.parseFloat(part)));
+    const color = {
+        red: channel(parts[0]),
+        green: channel(parts[1]),
+        blue: channel(parts[2]),
+        alpha: parts[3] === undefined ? 1 : Math.max(0, Math.min(1, Number.parseFloat(parts[3]))),
+    };
+    return Object.values(color).every(Number.isFinite) ? color : null;
+}
+
+function compositeColor(foreground, background) {
+    const alpha = foreground.alpha + background.alpha * (1 - foreground.alpha);
+    if (alpha <= 0) return {red:0, green:0, blue:0, alpha:0};
+    const mix = channel => (
+        foreground[channel] * foreground.alpha
+        + background[channel] * background.alpha * (1 - foreground.alpha)
+    ) / alpha;
+    return {red:mix('red'), green:mix('green'), blue:mix('blue'), alpha};
+}
+
+function captureContextBackgroundColor(element, windowRef) {
+    const darkCanvas = windowRef.matchMedia?.('(prefers-color-scheme: dark)').matches;
+    let color = darkCanvas
+        ? {red:18, green:18, blue:18, alpha:1}
+        : {red:255, green:255, blue:255, alpha:1};
+    const ancestors = [];
+    for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) ancestors.push(ancestor);
+    for (const ancestor of ancestors.reverse()) {
+        const background = parseRgbColor(windowRef.getComputedStyle(ancestor).backgroundColor);
+        if (background?.alpha > 0) color = compositeColor(background, color);
+    }
+    return `rgb(${Math.round(color.red)}, ${Math.round(color.green)}, ${Math.round(color.blue)})`;
+}
+
 function safeAbsoluteUrl(value, baseUrl) {
     if (!value || value.startsWith('#')) return value;
     try {
@@ -358,6 +399,7 @@ function captureDomSnapshot(element, {maxNodes = MAX_SNAPSHOT_NODES} = {}) {
     }
     const baseUrl = documentRef.location?.href ?? windowRef.location?.href ?? '';
     const interactionCss = captureInteractionAnimationCss(element, activeAnimationNames);
+    const contextBackgroundColor = captureContextBackgroundColor(element, windowRef);
     sanitizeClone(clone, baseUrl);
     const html = clone.outerHTML;
     if (html.length > MAX_SNAPSHOT_HTML_LENGTH) return null;
@@ -367,6 +409,7 @@ function captureDomSnapshot(element, {maxNodes = MAX_SNAPSHOT_NODES} = {}) {
         baseUrl,
         width: Math.max(1, Math.ceil(rect.width || element.scrollWidth || 1)),
         height: Math.max(1, Math.ceil(rect.height || element.scrollHeight || 1)),
+        contextBackgroundColor,
         html,
         pseudoCss: pseudoRules.join(''),
         animationCss: animationRules.join(''),
@@ -425,7 +468,10 @@ function createSnapshotDocument(snapshot) {
     const pseudoCss = String(snapshot.pseudoCss ?? '').replace(/<\//g, '<\\/');
     const animationCss = String(snapshot.animationCss ?? '').replace(/<\//g, '<\\/');
     const interactionCss = String(snapshot.interactionCss ?? '').replace(/<\//g, '<\\/');
-    return `<!doctype html><html><head><meta charset="utf-8"><base href="${escapeHtmlAttribute(snapshot.baseUrl ?? '')}"><style>html,body{margin:0;padding:0;width:${width}px;min-height:${height}px;overflow:hidden;background:transparent}*,*::before,*::after{caret-color:transparent!important}${pseudoCss}${animationCss}${interactionCss}</style></head><body>${snapshot.html}</body></html>`;
+    const contextBackgroundColor = /^rgb\(\d{1,3}, \d{1,3}, \d{1,3}\)$/.test(snapshot.contextBackgroundColor ?? '')
+        ? snapshot.contextBackgroundColor
+        : 'transparent';
+    return `<!doctype html><html><head><meta charset="utf-8"><base href="${escapeHtmlAttribute(snapshot.baseUrl ?? '')}"><style>html,body{margin:0;padding:0;width:${width}px;min-height:${height}px;overflow:hidden;background:${contextBackgroundColor}}*,*::before,*::after{caret-color:transparent!important}${pseudoCss}${animationCss}${interactionCss}</style></head><body>${snapshot.html}</body></html>`;
 }
 
 export { captureDomSnapshot, captureDomSnapshotWhenIdle, createSnapshotDocument, isValidDomSnapshot };

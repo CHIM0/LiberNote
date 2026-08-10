@@ -1,3 +1,8 @@
+import {
+    isSupportedElementAnchor,
+    isSupportedRangeAnchor,
+} from '../domain/anchorSchema';
+
 function isRecord(value) {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -31,6 +36,12 @@ function validateBackup(data) {
                 }
                 if (!['element', 'range'].includes(note.type)) {
                     throw new Error(`笔记 ${noteId} 的类型无效`);
+                }
+                if (note.type === 'element' && !isSupportedElementAnchor(note.anchor)) {
+                    throw new Error(`笔记 ${noteId} 缺少受支持的元素锚点`);
+                }
+                if (note.type === 'range' && !isSupportedRangeAnchor(note.rangeAnchor)) {
+                    throw new Error(`笔记 ${noteId} 缺少受支持的文本锚点`);
                 }
                 if ('comment' in note && typeof note.comment !== 'string') {
                     throw new Error(`笔记 ${noteId} 的 comment 格式错误`);

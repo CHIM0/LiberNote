@@ -1,6 +1,40 @@
-const ANCHOR_VERSION = 1;
+import { subscribeToNavigation } from './navigationChannel';
+import { matchesTextContext, textSimilarity } from './textEvidence';
+import {
+    ELEMENT_ANCHOR_VERSION,
+    isSupportedElementAnchor,
+} from './anchorSchema';
+
 const MAX_TEXT_LENGTH = 500;
 const MAX_TAG_CANDIDATES = 2500;
+const CONTENT_SIMILARITY_FLOOR = 0.32;
+const ELEMENT_CONTEXT_RADIUS = 64;
+const MIN_CONTEXT_LENGTH = 8;
+const GENERIC_TEXT_LENGTH = 32;
+const CONTEXT_SIMILARITY_FLOOR = 0.72;
+const SEMANTIC_ATTRIBUTES = [
+    'aria-label',
+    'title',
+    'alt',
+    'href',
+    'src',
+    'name',
+    'role',
+    'type',
+    'value',
+    'placeholder',
+];
+const STRONG_SEMANTIC_ATTRIBUTES = new Set([
+    'aria-label',
+    'title',
+    'alt',
+    'href',
+    'src',
+    'name',
+    'value',
+    'placeholder',
+]);
+const CRITICAL_SEMANTIC_ATTRIBUTES = new Set(['href', 'src']);
 const STABLE_ATTRIBUTES = [
     'data-testid',
     'data-test',
@@ -15,49 +49,9 @@ const STABLE_ATTRIBUTES = [
     'href',
     'src',
     'type',
+    'value',
+    'placeholder',
 ];
-const navigationChannels = new WeakMap();
-
-function subscribeToNavigation(windowRef, listener) {
-    let channel = navigationChannels.get(windowRef);
-    if (!channel) {
-        const listeners = new Set();
-        const originalPushState = windowRef.history.pushState;
-        const originalReplaceState = windowRef.history.replaceState;
-        const notify = () => {
-            for (const registered of listeners) registered();
-        };
-        windowRef.history.pushState = function (...args) {
-            const result = originalPushState.apply(this, args);
-            notify();
-            return result;
-        };
-        windowRef.history.replaceState = function (...args) {
-            const result = originalReplaceState.apply(this, args);
-            notify();
-            return result;
-        };
-        windowRef.addEventListener('popstate', notify);
-        windowRef.addEventListener('hashchange', notify);
-        channel = {
-            listeners,
-            restore() {
-                windowRef.history.pushState = originalPushState;
-                windowRef.history.replaceState = originalReplaceState;
-                windowRef.removeEventListener('popstate', notify);
-                windowRef.removeEventListener('hashchange', notify);
-                navigationChannels.delete(windowRef);
-            },
-        };
-        navigationChannels.set(windowRef, channel);
-    }
-    channel.listeners.add(listener);
-    return () => {
-        channel.listeners.delete(listener);
-        if (channel.listeners.size === 0) channel.restore();
-    };
-}
-
 function normalizeText(value) {
     return String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT_LENGTH);
 }
@@ -105,6 +99,26 @@ function signature(element, includeText = true) {
         if (text) result.text = text;
     }
     return result;
+}
+
+function captureElementContext(element) {
+    const parent = element.parentElement;
+    if (!parent) return null;
+    try {
+        const documentRef = element.ownerDocument;
+        const before = documentRef.createRange();
+        before.selectNodeContents(parent);
+        before.setEndBefore(element);
+        const after = documentRef.createRange();
+        after.selectNodeContents(parent);
+        after.setStartAfter(element);
+        return {
+            prefix: normalizeText(before.toString()).slice(-ELEMENT_CONTEXT_RADIUS),
+            suffix: normalizeText(after.toString()).slice(0, ELEMENT_CONTEXT_RADIUS),
+        };
+    } catch (_error) {
+        return null;
+    }
 }
 
 function escapeIdentifier(value) {
@@ -168,10 +182,11 @@ function captureElementAnchor(element, locationRef = element.ownerDocument.defau
         parent = parent.parentElement;
     }
     return {
-        version: ANCHOR_VERSION,
+        version: ELEMENT_ANCHOR_VERSION,
         page: currentPage(locationRef),
         ...base,
         cssPath: createCssPath(element),
+        context: captureElementContext(element),
         ancestors,
         siblings: {
             previous: signature(element.previousElementSibling),
@@ -180,30 +195,9 @@ function captureElementAnchor(element, locationRef = element.ownerDocument.defau
     };
 }
 
-function textSimilarity(left, right) {
-    if (!left || !right) return 0;
-    if (left === right) return 1;
-    if (left.includes(right) || right.includes(left)) {
-        return Math.min(left.length, right.length) / Math.max(left.length, right.length);
-    }
-    const bigrams = value => {
-        const result = new Map();
-        for (let index = 0; index < value.length - 1; index++) {
-            const gram = value.slice(index, index + 2);
-            result.set(gram, (result.get(gram) ?? 0) + 1);
-        }
-        return result;
-    };
-    const a = bigrams(left);
-    const b = bigrams(right);
-    let overlap = 0;
-    for (const [gram, count] of a) overlap += Math.min(count, b.get(gram) ?? 0);
-    return (2 * overlap) / Math.max(1, left.length + right.length - 2);
-}
-
 function scoreSignature(expected, element, includeText = true) {
-    if (!expected || !element || expected.tagName !== element.tagName.toLowerCase()) return -100;
-    let score = 10;
+    if (!expected || !element) return -100;
+    let score = expected.tagName === element.tagName.toLowerCase() ? 10 : -8;
     if (expected.id) score += element.id === expected.id ? 60 : -20;
     for (const [name, value] of Object.entries(expected.attributes ?? {})) {
         score += element.getAttribute(name) === value ? 18 : -5;
@@ -220,6 +214,59 @@ function scoreSignature(expected, element, includeText = true) {
         else score += similarity * 35;
     }
     return score;
+}
+
+function contentEvidence(anchor, element) {
+    if (!anchor.text) return {compatible: true, similarity: null};
+    const actualText = normalizeText(element.textContent);
+    if (!actualText) return {compatible: false, similarity: 0};
+    const similarity = textSimilarity(anchor.text, actualText);
+    return {
+        compatible: similarity >= CONTENT_SIMILARITY_FLOOR,
+        similarity,
+    };
+}
+
+function semanticEvidence(anchor, element) {
+    const expected = Object.entries(anchor.attributes ?? {})
+        .filter(([name]) => SEMANTIC_ATTRIBUTES.includes(name));
+    if (expected.length === 0) return {compatible: true, matching: 0};
+    const matching = expected.filter(([name, value]) => element.getAttribute(name) === value).length;
+    const strongExpected = expected.filter(([name]) => STRONG_SEMANTIC_ATTRIBUTES.has(name));
+    const strongMatching = strongExpected
+        .filter(([name, value]) => element.getAttribute(name) === value)
+        .length;
+    if (!anchor.text) {
+        return {
+            compatible: strongExpected.length > 0 ? strongMatching > 0 : matching > 0,
+            matching,
+            strongMatching,
+        };
+    }
+    const criticalConflict = expected.some(([name, value]) => (
+        CRITICAL_SEMANTIC_ATTRIBUTES.has(name)
+        && element.getAttribute(name) !== value
+    ));
+    return {
+        compatible: !(anchor.text.length < GENERIC_TEXT_LENGTH && criticalConflict),
+        matching,
+        strongMatching,
+    };
+}
+
+function contextEvidence(anchor, element, semantic) {
+    if (!anchor.text || anchor.text.length >= GENERIC_TEXT_LENGTH || semantic.strongMatching > 0) {
+        return {compatible: true};
+    }
+    const expected = anchor.context;
+    if (!expected || typeof expected !== 'object') return {compatible: true};
+    const actual = captureElementContext(element) ?? {prefix: '', suffix: ''};
+    return {
+        compatible: matchesTextContext(expected, actual, {
+            minLength: MIN_CONTEXT_LENGTH,
+            floor: CONTEXT_SIMILARITY_FLOOR,
+        }),
+    };
 }
 
 function scoreCandidate(anchor, element, exactPathElement) {
@@ -254,17 +301,20 @@ function collectCandidates(anchor, documentRef) {
     const candidates = new Set();
     const addSelector = selector => {
         try {
-            for (const element of documentRef.querySelectorAll(selector)) candidates.add(element);
+            for (const element of documentRef.querySelectorAll(selector)) {
+                candidates.add(element);
+                if (candidates.size >= MAX_TAG_CANDIDATES) break;
+            }
         } catch (_error) {
             // Invalid selectors are ignored; other signals can still resolve the anchor.
         }
     };
     if (anchor.id) addSelector(`#${escapeIdentifier(anchor.id)}`);
-    for (const [name, value] of Object.entries(anchor.attributes ?? {})) {
-        addSelector(`${anchor.tagName}[${name}="${escapeAttribute(value)}"]`);
-    }
     const exactPathElement = safeQuery(documentRef, anchor.cssPath);
     if (exactPathElement) candidates.add(exactPathElement);
+    for (const [name, value] of Object.entries(anchor.attributes ?? {})) {
+        addSelector(`[${name}="${escapeAttribute(value)}"]`);
+    }
     const tagCandidates = Array.from(documentRef.getElementsByTagName(anchor.tagName));
     if (tagCandidates.length <= MAX_TAG_CANDIDATES) {
         for (const element of tagCandidates) candidates.add(element);
@@ -289,7 +339,7 @@ function hasUniqueIdentity(anchor, element, documentRef) {
         const value = anchor.attributes?.[name];
         if (!value || element.getAttribute(name) !== value) continue;
         try {
-            const selector = `${anchor.tagName}[${name}="${escapeAttribute(value)}"]`;
+            const selector = `[${name}="${escapeAttribute(value)}"]`;
             if (documentRef.querySelectorAll(selector).length === 1) return true;
         } catch (_error) {
             // A malformed imported anchor should not become a confident match.
@@ -314,17 +364,45 @@ function minimumScore(anchor) {
 }
 
 function resolveElementAnchor(anchor, documentRef = document) {
-    if (!anchor || anchor.version !== ANCHOR_VERSION) {
+    if (!isSupportedElementAnchor(anchor)) {
         return {status: 'missing', reason: 'unsupported-anchor'};
     }
     if (!pageMatches(anchor, documentRef)) {
         return {status: 'missing', reason: 'different-page'};
     }
     const {candidates, exactPathElement} = collectCandidates(anchor, documentRef);
-    const ranked = candidates
-        .map(element => ({element, score: scoreCandidate(anchor, element, exactPathElement)}))
+    const evaluated = candidates.map(element => ({
+        element,
+        content: contentEvidence(anchor, element),
+    }));
+    const contentCandidates = evaluated.filter(candidate => candidate.content.compatible);
+    if (contentCandidates.length === 0 && anchor.text && candidates.length > 0) {
+        return {status: 'missing', reason: 'content-mismatch'};
+    }
+    const semanticCandidates = contentCandidates
+        .map(candidate => ({
+            ...candidate,
+            semantic: semanticEvidence(anchor, candidate.element),
+        }))
+        .filter(candidate => candidate.semantic.compatible);
+    if (semanticCandidates.length === 0 && contentCandidates.length > 0) {
+        return {status: 'missing', reason: 'semantic-mismatch'};
+    }
+    const ranked = semanticCandidates
+        .map(candidate => ({
+            ...candidate,
+            context: contextEvidence(anchor, candidate.element, candidate.semantic),
+        }))
+        .filter(candidate => candidate.context.compatible)
+        .map(candidate => ({
+            ...candidate,
+            score: scoreCandidate(anchor, candidate.element, exactPathElement),
+        }))
         .sort((left, right) => right.score - left.score);
     const best = ranked[0];
+    if (!best && semanticCandidates.length > 0) {
+        return {status: 'missing', reason: 'context-mismatch'};
+    }
     if (!best || best.score < minimumScore(anchor)) {
         return {status: 'missing', reason: 'no-confident-match'};
     }

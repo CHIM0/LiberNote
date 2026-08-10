@@ -73,6 +73,21 @@ describe('DOM snapshot module', () => {
         expect(createSnapshotDocument({version: 1})).toBeNull();
     });
 
+    it('records the painted ancestor background behind a transparent saved element', () => {
+        document.documentElement.style.backgroundColor = 'rgb(8, 10, 14)';
+        document.body.innerHTML = `
+            <section style="background-color: rgb(18, 21, 29); padding: 20px">
+                <article id="transparent-card" style="background: transparent; color: white">White text</article>
+            </section>
+        `;
+
+        const snapshot = captureDomSnapshot(document.querySelector('#transparent-card'));
+        const source = createSnapshotDocument(snapshot);
+
+        expect(snapshot.contextBackgroundColor).toBe('rgb(18, 21, 29)');
+        expect(source).toContain('background:rgb(18, 21, 29)');
+    });
+
     it('serializes running animation keyframes and timing into the snapshot document', () => {
         document.body.innerHTML = '<article id="card"><span class="dot">Animated</span></article>';
         const dot = document.querySelector('.dot');

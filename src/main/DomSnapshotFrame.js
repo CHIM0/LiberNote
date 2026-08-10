@@ -26,7 +26,10 @@ function DomSnapshotFrame({snapshot}) {
             className="element-note-dom"
             data-dom-snapshot="true"
             ref={container}
-            style={{height: `${height * scale}px`}}
+            style={{
+                height: `${height * scale}px`,
+                backgroundColor:snapshot.contextBackgroundColor ?? undefined,
+            }}
         >
             <iframe
                 title="保存的网页元素"

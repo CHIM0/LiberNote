@@ -5,3 +5,12 @@
     box-shadow: 0px 0px 0px 1px rgba(0, 0, 0, 0.65), 0px 2px 6px rgba(254, 222, 0, 0.1);
     border-radius: 7px;
 }
+
+@media (prefers-color-scheme: dark) {
+    .libernote-button{
+        border: 0;
+        background: linear-gradient(180deg, #443d46 0%, #4a452d 100%);
+        color: #f4f1e7;
+        box-shadow: 0 0 0 1px rgba(236,232,217,.22), 0 3px 8px rgba(0,0,0,.28);
+    }
+}

@@ -1,6 +1,9 @@
 import {get, set, remove, getAll, replaceAll} from "../chrome/storage";
-import getCssSelector from "../content/cssGetter";
 import {validateBackup} from './backup';
+import {
+    isSupportedElementAnchor,
+    isSupportedRangeAnchor,
+} from '../domain/anchorSchema';
 
 async function readIndexedNotes(pageKey) {
     const page = await get(pageKey);
@@ -19,7 +22,7 @@ async function readIndexedNotes(pageKey) {
     return validEntries.map(entry => entry.note);
 }
 
-// This module owns the legacy Chrome storage schema. Callers use NotesStorage
+// This module owns the Chrome storage schema. Callers use NotesStorage
 // instead of depending on host/path/note index keys directly.
 const NotesStorage = {
     getNote(nanoID){
@@ -40,6 +43,9 @@ const NotesStorage = {
         return get(hostname+pathname).then(res=>res?.notelist ?? []);
     },
     changeNote(nanoID,{style,comment,pic,anchor,domSnapshot,title,tags,favorite}){
+        if(anchor !== undefined && !isSupportedElementAnchor(anchor)){
+            throw new Error('元素锚点格式不受支持');
+        }
         return get(nanoID).then(res=>{
             if(!res) return undefined;
             res.style = style?style:res.style;
@@ -56,7 +62,20 @@ const NotesStorage = {
             return set(nanoID,res);
         });
     },
+    setMountState(nanoID, mountState, mountReason){
+        return get(nanoID).then(res=>{
+            if(!res) return undefined;
+            res.mountState = mountState;
+            if(mountReason !== undefined) res.mountReason = mountReason;
+            else delete res.mountReason;
+            res.mountCheckedAt = new Date().toISOString();
+            return set(nanoID,res);
+        });
+    },
     addElementNote(element, pic,nanoID, style, comment, metadata = {}){
+        if(!isSupportedElementAnchor(metadata.anchor)){
+            throw new Error('创建元素笔记需要受支持的元素锚点');
+        }
         const page = metadata.page ?? window.location;
         let note = {
             type: "element",
@@ -64,18 +83,19 @@ const NotesStorage = {
             style: style?style:"default",
             comment: comment?comment:"",
             pic: pic,
-            cssSelector: metadata.anchor?.cssPath ?? getCssSelector(element),
+            anchor: metadata.anchor,
             pathname: page.pathname,
             hostname: page.hostname,
             url: page.href,
             title: '',
             tags: [],
             favorite: false,
+            mountState: 'unknown',
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
         }
-        if(metadata.anchor) note.anchor = metadata.anchor;
         if(metadata.domSnapshot) note.domSnapshot = metadata.domSnapshot;
+        if(metadata.mountState) note.mountState = metadata.mountState;
         let addhostnameList = get('hostnamelist').then(res=>{
             res = res?res:[];
             if(!res.includes(note.hostname)){
@@ -103,22 +123,16 @@ const NotesStorage = {
         });
         return Promise.all([set(note.noteid, note), addhostnameList, addpathnameList, addnoteList]);
     },
-    addRangeNote(range, nanoID,style, comment){
+    addRangeNote(range, nanoID,style, comment, metadata = {}){
+        if(!isSupportedRangeAnchor(metadata.rangeAnchor)){
+            throw new Error('创建文本笔记需要受支持的文本锚点');
+        }
         let note = {
             type: "range",
             noteid: nanoID,
             style: style?style:"default",
             comment: comment ? comment : "",
-            startContainer: {
-                cssSelector: getCssSelector(range.startContainer.parentElement),
-                offset: findOffset(range.startContainer),
-            },
-            startOffset: range.startOffset,
-            endContainer: {
-                cssSelector: getCssSelector(range.endContainer.parentElement),
-                offset: findOffset(range.endContainer),
-            },
-            endOffset: range.endOffset,
+            rangeAnchor: metadata.rangeAnchor,
             pathname: window.location.pathname,
             hostname: window.location.hostname,
             url: window.location.href,
@@ -126,9 +140,11 @@ const NotesStorage = {
             title: '',
             tags: [],
             favorite: false,
+            mountState: 'unknown',
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
         }
+        if(metadata.mountState) note.mountState = metadata.mountState;
         let addhostnameList = get('hostnamelist').then(res=>{
             res = res?res:[];
             if(!res.includes(note.hostname)){
@@ -224,19 +240,6 @@ const NotesStorage = {
     importData(data){
         return replaceAll(validateBackup(data));
     },
-}
-
-function findOffset(textnode){
-    let offset = -1;
-    let parent = textnode.parentElement;
-    let children = parent.childNodes;
-    for(let i = 0; i < children.length; i++){
-        if(children[i] === textnode){
-            offset = i;
-            break;
-        }
-    }
-    return offset;
 }
 
 export { NotesStorage };

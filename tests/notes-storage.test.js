@@ -1,5 +1,8 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { NotesStorage } from '../src/storage/NotesStorage';
+import { captureElementAnchor } from '../src/domain/elementAnchor';
+import { captureRangeAnchor } from '../src/domain/rangeAnchor';
 
 let items;
 
@@ -74,12 +77,30 @@ describe('NotesStorage interface', () => {
 
     it('persists anchors and DOM snapshots independently from screenshot generation', async () => {
         items['note-1'] = {noteid: 'note-1', type: 'element', pic: ''};
-        const anchor = {version: 1, tagName: 'article'};
+        const element = document.createElement('article');
+        element.textContent = 'Saved';
+        document.body.appendChild(element);
+        const anchor = captureElementAnchor(element);
         const domSnapshot = {version: 1, width: 100, height: 50, html: '<article>Saved</article>'};
 
         await NotesStorage.changeNote('note-1', {anchor, domSnapshot});
 
         expect(items['note-1']).toMatchObject({anchor, domSnapshot, pic: ''});
+    });
+
+    it('stores new element notes without a legacy CSS selector field', async () => {
+        const element = document.createElement('article');
+        element.textContent = 'Current anchor';
+        document.body.appendChild(element);
+        const anchor = captureElementAnchor(element);
+
+        await NotesStorage.addElementNote(element, '', 'element-1', 'blue', '', {
+            anchor,
+            mountState: 'mounted',
+        });
+
+        expect(items['element-1']).toMatchObject({type: 'element', anchor, mountState: 'mounted'});
+        expect(items['element-1']).not.toHaveProperty('cssSelector');
     });
 
     it('ignores a late screenshot update after its note was deleted', async () => {
@@ -145,5 +166,52 @@ describe('NotesStorage interface', () => {
 
         expect(items['note-1'].comment).toBe('<p>重点 <strong>内容</strong></p>');
         expect(new Date(items['note-1'].updatedAt).toString()).not.toBe('Invalid Date');
+    });
+
+    it('persists mount state without reordering notes through updatedAt', async () => {
+        const updatedAt = '2026-08-01T10:00:00.000Z';
+        items['note-1'] = {
+            noteid: 'note-1',
+            type: 'element',
+            updatedAt,
+        };
+
+        await NotesStorage.setMountState('note-1', 'missing', 'text-not-found');
+
+        expect(items['note-1'].mountState).toBe('missing');
+        expect(items['note-1'].mountReason).toBe('text-not-found');
+        expect(items['note-1'].mountCheckedAt).toBeDefined();
+        expect(items['note-1'].updatedAt).toBe(updatedAt);
+    });
+
+    it('stores rangeAnchor and mount metadata on new range notes', async () => {
+        const parent = document.createElement('p');
+        const textNode = document.createTextNode('Selected');
+        parent.appendChild(textNode);
+        const range = {
+            startContainer: textNode,
+            startOffset: 0,
+            endContainer: textNode,
+            endOffset: 8,
+            toString: () => textNode.data,
+            setStart() {},
+        };
+        const rangeAnchor = captureRangeAnchor(range);
+
+        await NotesStorage.addRangeNote(range, 'range-1', 'blue', '', {
+            rangeAnchor,
+            mountState: 'mounted',
+        });
+
+        expect(items['range-1']).toMatchObject({
+            type: 'range',
+            mountState: 'mounted',
+            rangeAnchor,
+            text: 'Selected',
+        });
+        expect(items['range-1']).not.toHaveProperty('startContainer');
+        expect(items['range-1']).not.toHaveProperty('startOffset');
+        expect(items['range-1']).not.toHaveProperty('endContainer');
+        expect(items['range-1']).not.toHaveProperty('endOffset');
     });
 });

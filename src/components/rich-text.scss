@@ -181,6 +181,36 @@
     to{ opacity: 1; transform: translateY(0) scale(1); }
 }
 
+@media (prefers-color-scheme: dark){
+    .libernote-rich-text-editor{
+        color-scheme: dark;
+        border-color: rgba(224,228,242,.15);
+        background: rgba(31,35,46,.95);
+        box-shadow: 0 18px 50px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.08);
+    }
+
+    .libernote-rich-text-toolbar{ border-color: rgba(224,228,242,.10); }
+    .libernote-rich-text-tool-button{
+        color: #dfe2ed;
+        &:hover{ border-color: rgba(132,149,255,.24); background: rgba(132,149,255,.12); color: #aeb9ff; }
+        &[aria-pressed="true"]{ border-color: rgba(132,149,255,.38); background: rgba(132,149,255,.18); color: #aeb9ff; }
+    }
+    .libernote-rich-text-done{ color: #aeb9ff; }
+    .libernote-rich-text-content{ color: #f0f2f8; caret-color: #d8dced; }
+    .libernote-rich-text-content:empty::before{ color: rgba(224,228,242,.42); }
+    .libernote-rich-text-link-popover{
+        border-color: rgba(224,228,242,.14);
+        background: rgba(31,35,46,.98);
+        box-shadow: 0 14px 34px rgba(0,0,0,.44);
+
+        input{ border-color: rgba(224,228,242,.15); background: #252936; color: #f0f2f8; }
+    }
+    .libernote-rich-text-content code,
+    .libernote-comment-content code{ border-color: rgba(224,228,242,.11); background: rgba(255,255,255,.07); color: #ff929a; }
+    .libernote-rich-text-content a,
+    .libernote-comment-content a{ color: #9eabff; }
+}
+
 @media (prefers-reduced-motion: reduce){
     .libernote-rich-text-link-popover{ animation: none; }
 }
