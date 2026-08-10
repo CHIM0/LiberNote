@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>阅读手记：关于笔记这件事</title>
+  <style>
+    :root {
+      --ink: #232838;
+      --muted: #6b7280;
+      --bg: #f5f6fa;
+      --card: #ffffff;
+      --line: #e4e7f0;
+      --accent: #6f7dff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.75;
+    }
+    .wrap {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 56px 28px 160px;
+    }
+    .kicker {
+      margin: 0 0 12px;
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: .08em;
+    }
+    h1 {
+      margin: 0 0 18px;
+      font-size: 40px;
+      line-height: 1.25;
+      letter-spacing: -.01em;
+    }
+    .lede {
+      margin: 0 0 8px;
+      color: var(--muted);
+      font-size: 18px;
+    }
+    .meta {
+      margin: 0 0 36px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    h2 {
+      margin: 48px 0 18px;
+      font-size: 26px;
+      line-height: 1.3;
+    }
+    h3 { margin: 0 0 8px; font-size: 18px; }
+    p { margin: 0 0 16px; }
+    .card-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin: 36px 0 8px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 22px 24px;
+      box-shadow: 0 8px 24px rgba(35, 40, 56, .06);
+    }
+    .card .tag {
+      display: inline-block;
+      margin-bottom: 10px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(111, 125, 255, .12);
+      color: #5563d6;
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .card p { margin: 0; color: #4b5267; font-size: 15px; }
+    ol { padding-left: 22px; }
+    li { margin-bottom: 10px; }
+    .quote {
+      margin: 44px 0 0;
+      padding: 22px 26px;
+      border-left: 4px solid var(--accent);
+      border-radius: 0 14px 14px 0;
+      background: rgba(111, 125, 255, .08);
+      color: #3d4360;
+      font-size: 17px;
+    }
+    footer {
+      margin-top: 56px;
+      padding-top: 20px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 13px;
+    }
+    @media (max-width: 640px) {
+      .wrap { padding: 32px 18px 180px; }
+      h1 { font-size: 30px; }
+      .lede { font-size: 16px; }
+      .card-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="hero">
+      <p class="kicker">阅读手记 · 第 12 期</p>
+      <h1 id="demo-heading">好笔记不是摘抄，而是思考的痕迹</h1>
+      <p class="lede">我们每天都会读到大量内容，但真正留下价值的，往往是那些被重新组织、被质疑、被连接过的片段。</p>
+      <p class="meta">2026 年 8 月 · 阅读 6 分钟</p>
+    </header>
+
+    <section class="card-grid">
+      <article class="card" data-testid="demo-card-a">
+        <span class="tag">原则一</span>
+        <h3>用自己的话重写</h3>
+        <p>把原文的观点拆开、重组，写进自己的知识结构里，才算真正读过。</p>
+      </article>
+      <article class="card" data-testid="demo-card-b">
+        <span class="tag">原则二</span>
+        <h3>记录上下文</h3>
+        <p>好笔记要能回答“我当时为什么觉得它重要”，而不是孤立的一句话。</p>
+      </article>
+    </section>
+
+    <section>
+      <h2>为什么要在网页上直接标注</h2>
+      <p data-testid="demo-paragraph">
+        阅读发生在网页上，想法也往往在阅读的当下产生。等到读完整篇文章再回到编辑器里整理，很多细节已经模糊了。
+        直接在原文旁边做笔记，可以让批注保留原文的上下文：这一段为什么打动我、那一句和我的项目有什么关系、
+        哪个数字需要稍后核实。下一次打开同一个页面时，笔记回到原来的位置，仿佛上一次思考留下的坐标。
+        这是一种轻量的、以原文为中心的记录方式，它不改变网页本身，只在上面留下你自己的痕迹。
+      </p>
+      <p>
+        如果只是复制粘贴一段文字，笔记很快就会变成无人问津的剪贴板。真正有用的笔记应该能够被检索、
+        被整理，也能够被重新审视。把“摘抄”变成“批注”，是让阅读产生复利的第一步。
+      </p>
+    </section>
+
+    <section>
+      <h2>三种常见的做法</h2>
+      <ol>
+        <li>在文档工具里开一个“阅读笔记”文件，读到什么就抄什么——缺点是上下文丢失。</li>
+        <li>为每篇文章单独建一份摘要——缺点是成本高，很难坚持。</li>
+        <li>在原文上直接标注，并让笔记在重访时回到原处——上下文、位置与思考同时保留。</li>
+      </ol>
+    </section>
+
+    <blockquote class="quote">
+      “笔记的价值不在于记录了多少，而在于下次需要时，你还能不能想起自己当时为什么记下它。”
+    </blockquote>
+
+    <footer>LiberNote 演示页 · 仅用于展示扩展功能</footer>
+  </main>
+</body>
+</html>

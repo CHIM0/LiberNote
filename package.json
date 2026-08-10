@@ -8,6 +8,7 @@
     "test": "vitest run tests",
     "test:watch": "vitest tests",
     "test:e2e": "npm run build && playwright test",
+    "record:demo": "node scripts/record-demo.mjs",
     "build": "webpack --config ./config/webpack.prod.js",
     "dev": "webpack serve --no-open --config ./config/webpack.dev.js"
   },
