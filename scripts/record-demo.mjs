@@ -205,6 +205,79 @@ async function recordDesktop({ context, serviceWorker, baseUrl, extensionId, fra
   await page.close();
 }
 
+async function slowDrag(page, frames, from, to, steps = 10, waitMs = 40) {
+  for (let i = 1; i <= steps; i += 1) {
+    await page.mouse.move(
+      Math.round(from.x + ((to.x - from.x) * i) / steps),
+      Math.round(from.y + ((to.y - from.y) * i) / steps),
+    );
+    await frames.shot(page);
+    await page.waitForTimeout(waitMs);
+  }
+}
+
+async function recordDesktopSelection({ context, serviceWorker, baseUrl, frames }) {
+  await clearStorage(serviceWorker);
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const interact = page.locator('#libernote-interact-layer');
+  await page.goto(baseUrl);
+  await interact.locator('.libernote-editor').waitFor({ state: 'visible' });
+  await hold(page, frames, 1300);
+
+  // 进入笔记模式
+  await page.keyboard.down('e');
+  await page.waitForTimeout(420);
+  await page.keyboard.up('e');
+  await hold(page, frames, 700);
+
+  const cardA = page.locator('[data-testid="demo-card-a"]');
+  const cardB = page.locator('[data-testid="demo-card-b"]');
+  const paragraph = page.locator('[data-testid="demo-paragraph"]');
+  const boxA = await cardA.boundingBox();
+  const boxB = await cardB.boundingBox();
+  const boxP = await paragraph.boundingBox();
+  if (!boxA || !boxB || !boxP) {
+    throw new Error('演示页元素不可见，无法录制选区流动场景');
+  }
+
+  // 1. 选中左侧卡片
+  await page.mouse.move(boxA.x + 14, boxA.y + 14, { steps: 5 });
+  await hold(page, frames, 1600);
+
+  // 2. 从卡片 A 底部慢速拖出，液滴随指针分离后瞬移到卡片 B，预选框随之流过去
+  const centerA = { x: boxA.x + boxA.width * 0.5, y: boxA.y + boxA.height * 0.5 };
+  const detachA = { x: centerA.x, y: boxA.y + boxA.height + 34 };
+  await slowDrag(page, frames, centerA, detachA, 10, 40);
+  await page.mouse.move(boxB.x + boxB.width * 0.5, boxB.y + boxB.height * 0.5);
+  await page.waitForTimeout(250);
+  await hold(page, frames, 1500);
+
+  // 3. 从卡片 B 底部拖出，再流向下方宽幅段落，选框随尺寸变化
+  const centerB = { x: boxB.x + boxB.width * 0.5, y: boxB.y + boxB.height * 0.5 };
+  const detachB = { x: centerB.x, y: boxB.y + boxB.height + 40 };
+  await slowDrag(page, frames, centerB, detachB, 10, 40);
+  await page.mouse.move(boxP.x + 80, boxP.y + boxP.height * 0.4);
+  await page.waitForTimeout(250);
+  await hold(page, frames, 1600);
+
+  // 4. 从段落底部拖出，再流回左侧卡片
+  const paragraphPoint = { x: boxP.x + 80, y: boxP.y + boxP.height * 0.4 };
+  const detachP = { x: boxP.x + 80, y: boxP.y + boxP.height + 34 };
+  await slowDrag(page, frames, paragraphPoint, detachP, 10, 40);
+  // 用带步进的移动回到卡片 A，避免瞬移触发快速扫过而不再选中元素
+  await page.mouse.move(boxA.x + 14, boxA.y + 14, { steps: 14 });
+  await page.waitForTimeout(300);
+  await hold(page, frames, 1400);
+
+  // 退出笔记模式
+  await page.keyboard.down('e');
+  await page.waitForTimeout(140);
+  await page.keyboard.up('e');
+  await hold(page, frames, 600);
+  await page.close();
+}
+
 async function recordMobile({ context, serviceWorker, baseUrl, frames }) {
   await clearStorage(serviceWorker);
   const page = await context.newPage();
@@ -343,26 +416,43 @@ async function main() {
     const launched = await launchExtension();
     context = launched.context;
 
-    const desktopFrames = makeFrames();
-    frameDirs.push(desktopFrames.dir);
-    await recordDesktop({
-      context,
-      serviceWorker: launched.serviceWorker,
-      baseUrl,
-      extensionId: launched.extensionId,
-      frames: desktopFrames,
-    });
-    makeGif(desktopFrames.dir, path.join(outputDir, 'desktop-demo.gif'), 960);
+    const only = process.env.RECORD_DEMO_ONLY;
+    if (!only || only === 'selection') {
+      const selectionFrames = makeFrames();
+      frameDirs.push(selectionFrames.dir);
+      await recordDesktopSelection({
+        context,
+        serviceWorker: launched.serviceWorker,
+        baseUrl,
+        frames: selectionFrames,
+      });
+      makeGif(selectionFrames.dir, path.join(outputDir, 'desktop-selection-demo.gif'), 960);
+    }
 
-    const mobileFrames = makeFrames();
-    frameDirs.push(mobileFrames.dir);
-    await recordMobile({
-      context,
-      serviceWorker: launched.serviceWorker,
-      baseUrl,
-      frames: mobileFrames,
-    });
-    makeGif(mobileFrames.dir, path.join(outputDir, 'mobile-demo.gif'), 390);
+    if (!only || only === 'desktop') {
+      const desktopFrames = makeFrames();
+      frameDirs.push(desktopFrames.dir);
+      await recordDesktop({
+        context,
+        serviceWorker: launched.serviceWorker,
+        baseUrl,
+        extensionId: launched.extensionId,
+        frames: desktopFrames,
+      });
+      makeGif(desktopFrames.dir, path.join(outputDir, 'desktop-demo.gif'), 960);
+    }
+
+    if (!only || only === 'mobile') {
+      const mobileFrames = makeFrames();
+      frameDirs.push(mobileFrames.dir);
+      await recordMobile({
+        context,
+        serviceWorker: launched.serviceWorker,
+        baseUrl,
+        frames: mobileFrames,
+      });
+      makeGif(mobileFrames.dir, path.join(outputDir, 'mobile-demo.gif'), 390);
+    }
   } finally {
     if (context) await context.close();
     await new Promise(resolve => server.close(resolve));
