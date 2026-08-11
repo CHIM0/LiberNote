@@ -28,7 +28,7 @@ backgroundClient.listen('open-note', async(message, sendResponse) => {
 backgroundClient.listen('consume-note-navigation', async(message, sendResponse) => {
     try{
         const pending = await consumeNoteNavigation(message.params);
-        sendResponse({ok:true, noteid:pending?.noteid ?? null});
+        sendResponse({ok:true, noteid:pending?.noteid ?? null, setId:pending?.setId ?? null});
     }catch(error){
         sendResponse({ok:false, noteid:null, error:error.message});
     }

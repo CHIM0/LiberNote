@@ -21,6 +21,7 @@ class Sticker {
         rangeAnchorService = new RangeAnchorService(),
         onNotesChange = ()=>{},
         onMountStateChange = ()=>{},
+        noteSetRef = null,
     } = {}) {
         this.lock = false;
         this.cssSelectors = {};
@@ -35,14 +36,21 @@ class Sticker {
         this.initialMountCheckReady = false;
         this.onNotesChange = onNotesChange;
         this.onMountStateChange = onMountStateChange;
+        this.noteSetRef = noteSetRef;
+        this.disposed = false;
         this.layoutCache = new Map();
         this.fallbackWarnings = new Set();
         this.layoutRefreshTimer = null;
         this.layoutRefreshRaf = null;
         this.layoutMutationObserver = null;
         this.layoutScrollHandler = null;
+        this.layoutPagehideHandler = null;
         this.startLayoutRefresh();
-        NotesStorage.getCurPageNotes().then(async(notes) => {
+        const notesPromise = noteSetRef
+            ? NotesStorage.getPageNotes(noteSetRef.siteKey, window.location.pathname, noteSetRef.setId)
+            : NotesStorage.getCurPageNotes();
+        notesPromise.then(async(notes) => {
+            if(this.disposed) return;
             for(let note of notes){
                 if(!note || (note.type !== 'element' && note.type !== 'range')) continue;
                 // await this.waitfunction();
@@ -71,6 +79,31 @@ class Sticker {
             this.emitMountStateChange();
             this.emitNotesChange();
         })
+    }
+    dispose(){
+        if(this.disposed) return;
+        this.disposed = true;
+        this.closeSticker();
+        for(const stop of this.anchorWatches.values()) stop();
+        for(const stop of this.rangeAnchorWatches.values()) stop();
+        for(const observer of this.elementResizeWatches.values()) observer.disconnect();
+        this.anchorWatches.clear();
+        this.rangeAnchorWatches.clear();
+        this.elementResizeWatches.clear();
+        this.elementNotes.clear();
+        this.rangeNotes.clear();
+        this.mountStates.clear();
+        this.cssSelectors = {};
+        this.layoutCache.clear();
+        this.stopLayoutRefresh();
+        this.anchorService.disconnect?.();
+        this.rangeAnchorService.disconnect?.();
+        this.savecallback([]);
+        this.onNotesChange([]);
+        this.onMountStateChange({ready:true,total:0,mounted:0,unmounted:0,unknown:0});
+    }
+    noteRef(noteid){
+        return this.noteSetRef ? {...this.noteSetRef, noteId:noteid} : noteid;
     }
     getMountedNotes(){
         const notes = [];
@@ -119,7 +152,7 @@ class Sticker {
         this.mountStates.set(noteid, {state, reason: reason ?? null, note});
         this.emitMountStateChange();
         if(note && this.isCurrentPageNote(note)){
-            NotesStorage.setMountState(noteid, state, reason ?? undefined);
+            NotesStorage.setMountState(this.noteRef(noteid), state, reason ?? undefined);
         }
     }
     computeMountSummary(){
@@ -292,7 +325,8 @@ class Sticker {
         this.layoutScrollHandler = schedule;
         window.addEventListener('scroll', schedule, true);
         window.addEventListener('resize', schedule);
-        window.addEventListener('pagehide', () => this.stopLayoutRefresh(), {once: true});
+        this.layoutPagehideHandler = () => this.stopLayoutRefresh();
+        window.addEventListener('pagehide', this.layoutPagehideHandler, {once: true});
         if(typeof MutationObserver === 'undefined') return;
         this.layoutMutationObserver = new MutationObserver(mutations => {
             for(const mutation of mutations){
@@ -330,6 +364,10 @@ class Sticker {
             window.removeEventListener('scroll', this.layoutScrollHandler, true);
             window.removeEventListener('resize', this.layoutScrollHandler);
             this.layoutScrollHandler = null;
+        }
+        if(this.layoutPagehideHandler && typeof window !== 'undefined'){
+            window.removeEventListener('pagehide', this.layoutPagehideHandler);
+            this.layoutPagehideHandler = null;
         }
     }
     scheduleLayoutRefresh(){
@@ -423,7 +461,7 @@ class Sticker {
     closeSticker(){
         Object.keys(this.cssSelectors).forEach(cssSelector => {
             let style = document.getElementById(cssSelector);
-            style.innerHTML = '';
+            if(style) style.innerHTML = '';
         })
     }
     changeRangeComment(range,noteid,comment){
@@ -439,8 +477,9 @@ class Sticker {
             }
         }
         this.setStyleInner(style, startContainerParentElement, this.createComplexSvg(startContainerParentElement));
-        NotesStorage.changeNote(noteid,{comment:comment})
+        const saved = NotesStorage.changeNote(this.noteRef(noteid),{comment:comment})
         this.emitNotesChange();
+        return saved;
     }
     changeElementComment(element,noteid,comment){
         let style = this.getStyleElement(element)
@@ -448,8 +487,9 @@ class Sticker {
         const note = this.elementNotes.get(noteid);
         if(note) this.elementNotes.set(noteid,{...note,comment});
         this.setStyleInner(style, element, this.createComplexSvg(element));
-        NotesStorage.changeNote(noteid,{comment:comment})
+        const saved = NotesStorage.changeNote(this.noteRef(noteid),{comment:comment})
         this.emitNotesChange();
+        return saved;
     }
     // 重新绘制笔记
     reloadStick(){
@@ -495,7 +535,7 @@ class Sticker {
         const anchor = this.anchorService.capture(element);
         const note = this.elementNotes.get(noteid);
         if(note)this.watchElementNote({...note,...patch,anchor},{replace:true});
-        const representationUpdate = NotesStorage.changeNote(noteid,{...patch,anchor});
+        const representationUpdate = NotesStorage.changeNote(this.noteRef(noteid),{...patch,anchor});
         this.captureElementRepresentationWhenIdle(element,noteid,representationUpdate);
     }
 
@@ -508,12 +548,12 @@ class Sticker {
                 domSnapshot = null;
             }
             if(domSnapshot){
-                await NotesStorage.changeNote(noteid,{domSnapshot,pic:''});
+                await NotesStorage.changeNote(this.noteRef(noteid),{domSnapshot,pic:''});
                 return;
             }
-            await NotesStorage.changeNote(noteid,{domSnapshot:null});
+            await NotesStorage.changeNote(this.noteRef(noteid),{domSnapshot:null});
             const pic = await saveElementAsPicWhenIdle(element);
-            await NotesStorage.changeNote(noteid,{pic});
+            await NotesStorage.changeNote(this.noteRef(noteid),{pic});
         }).catch(()=>{});
     }
 
@@ -828,6 +868,7 @@ class Sticker {
             anchor,
             page,
             mountState: 'mounted',
+            setId:this.noteSetRef?.setId,
         });
         this.captureElementRepresentationWhenIdle(element,nanoID,noteCreated);
         this.watchElementNote({
@@ -888,7 +929,7 @@ class Sticker {
             }
         }
         this.setStyleInner(style, startContainerParentElement, this.createComplexSvg(startContainerParentElement));
-        NotesStorage.changeNote(noteid,{comment:comment,style:stylename})
+        NotesStorage.changeNote(this.noteRef(noteid),{comment:comment,style:stylename})
         // 改变range内容需要重新生成pic（如果有element元素的话）
         if(elementObj?.noteid)this.updateElementRepresentation(startContainerParentElement,elementObj.noteid);
         this.emitNotesChange();
@@ -905,7 +946,7 @@ class Sticker {
         this.stopElementResizeWatch(noteid);
         this.elementNotes.delete(noteid);
         this.mountStates.delete(noteid);
-        NotesStorage.deleteNote(noteid);
+        NotesStorage.deleteNote(this.noteRef(noteid));
         this.emitMountStateChange();
         this.emitNotesChange();
     }
@@ -924,6 +965,7 @@ class Sticker {
         NotesStorage.addRangeNote(range, nanoID, stylename, '', {
             rangeAnchor,
             mountState: 'mounted',
+            setId:this.noteSetRef?.setId,
         });
         this.watchRangeNote(note);
         const startContainerParentElement = range.startContainer.parentElement;
@@ -959,7 +1001,7 @@ class Sticker {
         this.rangeNotes.delete(noteid);
         this.mountStates.delete(noteid);
         this.detachRangeNote(noteid);
-        NotesStorage.deleteNote(noteid);
+        NotesStorage.deleteNote(this.noteRef(noteid));
         this.emitMountStateChange();
         const startContainerParentElement = range?.startContainer?.parentElement;
         const elementObj = startContainerParentElement

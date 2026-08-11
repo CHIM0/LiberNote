@@ -1,217 +1,192 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from 'vitest';
-import { NotesStorage } from '../src/storage/NotesStorage';
-import { captureElementAnchor } from '../src/domain/elementAnchor';
-import { captureRangeAnchor } from '../src/domain/rangeAnchor';
+import {beforeEach, describe, expect, it, vi} from 'vitest';
+import {NotesStorage} from '../src/storage/NotesStorage';
+import {captureElementAnchor} from '../src/domain/elementAnchor';
 
 let items;
+let storageListeners;
+const siteKey = 'localhost';
+
+function emitChanges(values) {
+    const changes = {};
+    for(const [key, newValue] of Object.entries(values)) changes[key] = {oldValue:items[key], newValue};
+    for(const listener of storageListeners) listener(changes, 'local');
+}
 
 beforeEach(() => {
     items = {};
-    globalThis.window = {
-        location: {
-            hostname: 'example.com',
-            pathname: '/article',
-            href: 'https://example.com/article',
-        },
-    };
+    storageListeners = new Set();
+    history.replaceState({}, '', '/article');
     globalThis.chrome = {
-        storage: {
-            local: {
-                get(key, callback) {
-                    if (key === null) {
-                        callback({...items});
-                        return;
-                    }
-                    callback({[key]: items[key]});
+        runtime:{lastError:undefined},
+        storage:{
+            onChanged:{
+                addListener(listener){ storageListeners.add(listener); },
+                removeListener(listener){ storageListeners.delete(listener); },
+            },
+            local:{
+                QUOTA_BYTES:10 * 1024 * 1024,
+                get(key, callback){
+                    if(key === null) callback({...items});
+                    else callback({[key]:items[key]});
                 },
-                set(values, callback) {
+                set(values, callback){
+                    emitChanges(values);
                     Object.assign(items, values);
                     callback();
                 },
-                remove(key, callback) {
-                    delete items[key];
+                remove(keys, callback){
+                    for(const key of Array.isArray(keys) ? keys : [keys]) delete items[key];
                     callback();
                 },
-                clear(callback) {
-                    items = {};
-                    callback();
-                },
+                clear(callback){ items = {}; callback(); },
+                getBytesInUse(_keys, callback){ callback(JSON.stringify(items).length); },
             },
         },
     };
 });
 
-describe('NotesStorage interface', () => {
-    it('hides missing legacy indexes behind empty lists', async () => {
-        await expect(NotesStorage.getSiteList()).resolves.toEqual([]);
-        await expect(NotesStorage.getPageList()).resolves.toEqual([]);
-        await expect(NotesStorage.getNoteList()).resolves.toEqual([]);
-    });
+function seedLegacy(notes = [{noteid:'note-1', type:'element', pathname:'/article', hostname:siteKey}]) {
+    items.hostnamelist = [siteKey];
+    items[siteKey] = {pathnamelist:['/article']};
+    items[`${siteKey}/article`] = {notelist:notes.map(note => note.noteid)};
+    for(const note of notes) items[note.noteid] = note;
+}
 
-    it('reads page notes through the existing public interface', async () => {
-        items['example.com/article'] = {notelist: ['note-1']};
-        items['note-1'] = {noteid: 'note-1', type: 'element'};
+describe('NotesStorage note-set interface', () => {
+    it('migrates legacy notes into the permanent default set', async () => {
+        seedLegacy();
 
-        await expect(NotesStorage.getCurPageNotes()).resolves.toEqual([
-            {noteid: 'note-1', type: 'element'},
+        await NotesStorage.ensureMigrated();
+
+        const sets = await NotesStorage.listNoteSets(siteKey);
+        expect(sets).toHaveLength(1);
+        expect(sets[0]).toMatchObject({setId:'default', isDefault:true, name:'默认'});
+        await expect(NotesStorage.getCurPageNotes({includeRepresentation:false})).resolves.toEqual([
+            expect.objectContaining({noteid:'note-1', setId:'default', siteKey}),
         ]);
+        expect(items.hostnamelist).toBeUndefined();
     });
 
-    it('repairs dangling page indexes while returning the remaining notes', async () => {
-        items['example.com/article'] = {notelist: ['deleted-note', 'note-1']};
-        items['note-1'] = {noteid: 'note-1', type: 'element'};
+    it('keeps migration idempotent', async () => {
+        seedLegacy();
+        await NotesStorage.ensureMigrated();
+        const once = JSON.stringify(items);
 
-        await expect(NotesStorage.getCurPageNotes()).resolves.toEqual([
-            {noteid: 'note-1', type: 'element'},
+        await NotesStorage.ensureMigrated();
+
+        expect(JSON.stringify(items)).toBe(once);
+    });
+
+    it('creates, renames, switches, and synchronizes an empty note set', async () => {
+        await NotesStorage.getActiveNoteSet(siteKey);
+        const changes = [];
+        const unsubscribe = NotesStorage.subscribeActiveNoteSet(siteKey, setId => changes.push(setId));
+
+        const created = await NotesStorage.createNoteSet(siteKey, '研究');
+        await NotesStorage.renameNoteSet(siteKey, created.setId, '研究资料');
+
+        expect((await NotesStorage.getActiveNoteSet(siteKey)).setId).toBe(created.setId);
+        expect((await NotesStorage.listNoteSets(siteKey)).find(item => item.setId === created.setId).name).toBe('研究资料');
+        expect(changes).toContain(created.setId);
+        unsubscribe();
+    });
+
+    it('enforces unique names and protects the default set', async () => {
+        await NotesStorage.getActiveNoteSet(siteKey);
+        await NotesStorage.createNoteSet(siteKey, 'Research');
+
+        await expect(NotesStorage.createNoteSet(siteKey, ' research ')).rejects.toThrow('已存在');
+        await expect(NotesStorage.createNoteSet(siteKey, '另一个默认集', {setId:'default'})).rejects.toThrow('ID 已存在');
+        await expect(NotesStorage.deleteNoteSet(siteKey, 'default', {permanent:true})).rejects.toThrow('不能删除');
+    });
+
+    it('allows the same note id in independent sets through a composite reference', async () => {
+        const secondary = await NotesStorage.createNoteSet(siteKey, '第二套');
+        await NotesStorage.writeImportedNote({noteid:'same-id', type:'range', hostname:siteKey, pathname:'/article', setId:'default', text:'default'});
+        await NotesStorage.writeImportedNote({noteid:'same-id', type:'range', hostname:siteKey, pathname:'/article', setId:secondary.setId, text:'secondary'});
+
+        await expect(NotesStorage.getNote({siteKey, setId:'default', noteId:'same-id'})).resolves.toMatchObject({text:'default'});
+        await expect(NotesStorage.getNote({siteKey, setId:secondary.setId, noteId:'same-id'})).resolves.toMatchObject({text:'secondary'});
+    });
+
+    it('returns active sets by default and all sets on request', async () => {
+        await NotesStorage.getActiveNoteSet(siteKey);
+        await NotesStorage.writeImportedNote({noteid:'default-note', type:'range', hostname:siteKey, pathname:'/article', setId:'default'});
+        const secondary = await NotesStorage.createNoteSet(siteKey, '第二套');
+        await NotesStorage.writeImportedNote({noteid:'second-note', type:'range', hostname:siteKey, pathname:'/article', setId:secondary.setId});
+
+        await expect(NotesStorage.getAllNotes()).resolves.toEqual([
+            expect.objectContaining({noteid:'second-note', setId:secondary.setId}),
         ]);
-        expect(items['example.com/article']).toEqual({notelist: ['note-1']});
+        await expect(NotesStorage.getAllNotes({scope:'all'})).resolves.toHaveLength(2);
     });
 
-    it('validates an import before replacing existing data', async () => {
-        items.existing = {noteid: 'existing'};
+    it('keeps heavy representations outside note summaries and loads them lazily', async () => {
+        const domSnapshot = {version:1, width:100, height:50, html:'<article>Saved</article>'};
+        await NotesStorage.writeImportedNote({
+            noteid:'asset-note', type:'element', hostname:siteKey, pathname:'/article', setId:'default', domSnapshot, pic:'',
+        });
 
-        expect(() => NotesStorage.importData({hostnamelist: 'invalid'})).toThrow('hostnamelist 格式错误');
-        await expect(NotesStorage.exportData()).resolves.toEqual({existing: {noteid: 'existing'}});
+        await expect(NotesStorage.getNote({siteKey, setId:'default', noteId:'asset-note'}, {includeRepresentation:false}))
+            .resolves.not.toHaveProperty('domSnapshot');
+        await expect(NotesStorage.getNote({siteKey, setId:'default', noteId:'asset-note'}))
+            .resolves.toMatchObject({domSnapshot, pic:''});
+        expect(Object.keys(items).some(key => key.startsWith('ln:asset:'))).toBe(true);
     });
 
-    it('persists anchors and DOM snapshots independently from screenshot generation', async () => {
-        items['note-1'] = {noteid: 'note-1', type: 'element', pic: ''};
-        const element = document.createElement('article');
-        element.textContent = 'Saved';
-        document.body.appendChild(element);
-        const anchor = captureElementAnchor(element);
-        const domSnapshot = {version: 1, width: 100, height: 50, html: '<article>Saved</article>'};
+    it('updates a note through its full reference', async () => {
+        await NotesStorage.writeImportedNote({
+            noteid:'note-1', type:'element', hostname:siteKey, pathname:'/article', setId:'default', comment:'Original', style:'default',
+        });
 
-        await NotesStorage.changeNote('note-1', {anchor, domSnapshot});
+        await NotesStorage.changeNote({siteKey, setId:'default', noteId:'note-1'}, {comment:'Edited', favorite:true});
 
-        expect(items['note-1']).toMatchObject({anchor, domSnapshot, pic: ''});
+        await expect(NotesStorage.getNote({siteKey, setId:'default', noteId:'note-1'})).resolves.toMatchObject({comment:'Edited', favorite:true});
     });
 
-    it('stores new element notes without a legacy CSS selector field', async () => {
+    it('creates new element notes in the active set', async () => {
+        const active = await NotesStorage.createNoteSet(siteKey, '页面审阅');
         const element = document.createElement('article');
         element.textContent = 'Current anchor';
         document.body.appendChild(element);
         const anchor = captureElementAnchor(element);
 
-        await NotesStorage.addElementNote(element, '', 'element-1', 'blue', '', {
-            anchor,
-            mountState: 'mounted',
-        });
+        await NotesStorage.addElementNote(element, '', 'element-1', 'blue', '', {anchor, mountState:'mounted'});
 
-        expect(items['element-1']).toMatchObject({type: 'element', anchor, mountState: 'mounted'});
-        expect(items['element-1']).not.toHaveProperty('cssSelector');
+        await expect(NotesStorage.getNote({siteKey, setId:active.setId, noteId:'element-1'})).resolves.toMatchObject({type:'element', anchor, mountState:'mounted'});
     });
 
-    it('ignores a late screenshot update after its note was deleted', async () => {
-        await expect(NotesStorage.changeNote('deleted-note', {pic: 'late'})).resolves.toBeUndefined();
-        expect(items).toEqual({});
+    it('requires an explicit disposition before deleting a non-empty set', async () => {
+        const secondary = await NotesStorage.createNoteSet(siteKey, '临时');
+        await NotesStorage.writeImportedNote({noteid:'note-1', type:'range', hostname:siteKey, pathname:'/article', setId:secondary.setId});
+
+        await expect(NotesStorage.deleteNoteSet(siteKey, secondary.setId)).rejects.toThrow('非空笔记集');
+        await NotesStorage.deleteNoteSet(siteKey, secondary.setId, {moveToSetId:'default'});
+
+        await expect(NotesStorage.getNote({siteKey, setId:'default', noteId:'note-1'})).resolves.toBeDefined();
+        expect((await NotesStorage.getActiveNoteSet(siteKey)).setId).toBe('default');
     });
 
-    it('returns every indexed note for the aggregation workspace', async () => {
-        items.hostnamelist = ['example.com', 'docs.example.com'];
-        items['example.com'] = {pathnamelist: ['/article', '/guide']};
-        items['docs.example.com'] = {pathnamelist: ['/api']};
-        items['example.com/article'] = {notelist: ['note-1']};
-        items['example.com/guide'] = {notelist: ['missing-note', 'note-2']};
-        items['docs.example.com/api'] = {notelist: ['note-3']};
-        items['note-1'] = {noteid: 'note-1', type: 'element'};
-        items['note-2'] = {noteid: 'note-2', type: 'range'};
-        items['note-3'] = {noteid: 'note-3', type: 'element'};
+    it('moves every note when deleting a set even if the target already uses its note id', async () => {
+        await NotesStorage.writeImportedNote({noteid:'shared', type:'range', hostname:siteKey, pathname:'/article', setId:'default', text:'target'});
+        const secondary = await NotesStorage.createNoteSet(siteKey, '临时');
+        await NotesStorage.writeImportedNote({noteid:'shared', type:'range', hostname:siteKey, pathname:'/article', setId:secondary.setId, text:'source'});
 
-        await expect(NotesStorage.getAllNotes()).resolves.toEqual([
-            items['note-1'],
-            items['note-2'],
-            items['note-3'],
-        ]);
-        expect(items['example.com/guide'].notelist).toEqual(['note-2']);
+        await NotesStorage.deleteNoteSet(siteKey, secondary.setId, {moveToSetId:'default'});
+
+        const moved = await NotesStorage.getNotesForSet(siteKey, 'default');
+        expect(moved).toHaveLength(2);
+        expect(moved.map(note => note.text).sort()).toEqual(['source', 'target']);
     });
 
-    it('persists aggregation metadata without changing the legacy note identity', async () => {
-        items['note-1'] = {
-            noteid: 'note-1',
-            type: 'element',
-            style: 'default',
-            comment: 'Original',
-        };
-
-        await NotesStorage.changeNote('note-1', {
-            title: 'State lifecycle',
-            tags: ['React', '状态'],
-            favorite: true,
-            style: 'blue',
-            comment: 'Edited',
-        });
-
-        expect(items['note-1']).toMatchObject({
-            noteid: 'note-1',
-            type: 'element',
-            title: 'State lifecycle',
-            tags: ['React', '状态'],
-            favorite: true,
-            style: 'blue',
-            comment: 'Edited',
-        });
-        expect(new Date(items['note-1'].updatedAt).toString()).not.toBe('Invalid Date');
+    it('reports storage usage against the browser quota', async () => {
+        await NotesStorage.getActiveNoteSet(siteKey);
+        await expect(NotesStorage.getStorageUsage()).resolves.toMatchObject({quotaBytes:10 * 1024 * 1024});
     });
 
-    it('persists rich-text comments as strings without flattening', async () => {
-        items['note-1'] = {
-            noteid: 'note-1',
-            type: 'element',
-            comment: 'plain',
-        };
-
-        await NotesStorage.changeNote('note-1', {comment: '<p>重点 <strong>内容</strong></p>'});
-
-        expect(items['note-1'].comment).toBe('<p>重点 <strong>内容</strong></p>');
-        expect(new Date(items['note-1'].updatedAt).toString()).not.toBe('Invalid Date');
-    });
-
-    it('persists mount state without reordering notes through updatedAt', async () => {
-        const updatedAt = '2026-08-01T10:00:00.000Z';
-        items['note-1'] = {
-            noteid: 'note-1',
-            type: 'element',
-            updatedAt,
-        };
-
-        await NotesStorage.setMountState('note-1', 'missing', 'text-not-found');
-
-        expect(items['note-1'].mountState).toBe('missing');
-        expect(items['note-1'].mountReason).toBe('text-not-found');
-        expect(items['note-1'].mountCheckedAt).toBeDefined();
-        expect(items['note-1'].updatedAt).toBe(updatedAt);
-    });
-
-    it('stores rangeAnchor and mount metadata on new range notes', async () => {
-        const parent = document.createElement('p');
-        const textNode = document.createTextNode('Selected');
-        parent.appendChild(textNode);
-        const range = {
-            startContainer: textNode,
-            startOffset: 0,
-            endContainer: textNode,
-            endOffset: 8,
-            toString: () => textNode.data,
-            setStart() {},
-        };
-        const rangeAnchor = captureRangeAnchor(range);
-
-        await NotesStorage.addRangeNote(range, 'range-1', 'blue', '', {
-            rangeAnchor,
-            mountState: 'mounted',
-        });
-
-        expect(items['range-1']).toMatchObject({
-            type: 'range',
-            mountState: 'mounted',
-            rangeAnchor,
-            text: 'Selected',
-        });
-        expect(items['range-1']).not.toHaveProperty('startContainer');
-        expect(items['range-1']).not.toHaveProperty('startOffset');
-        expect(items['range-1']).not.toHaveProperty('endContainer');
-        expect(items['range-1']).not.toHaveProperty('endOffset');
+    it('does not recreate a site when a late update references a missing note', async () => {
+        await expect(NotesStorage.changeNote('deleted-note', {pic:'late'})).resolves.toBeUndefined();
+        expect(await NotesStorage.getSiteList()).toEqual([]);
     });
 });

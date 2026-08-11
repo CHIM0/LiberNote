@@ -8,6 +8,32 @@ let context;
 let baseUrl;
 let extensionId;
 
+async function storedNotes(serviceWorker) {
+  return serviceWorker.evaluate(async () => {
+    const items = await new Promise(resolve => chrome.storage.local.get(null, resolve));
+    const decodeAsset = async record => {
+      if (!record) return {};
+      if (record.encoding === 'json') return record.data ?? {};
+      if (record.encoding !== 'gzip-base64') return record;
+      const binary = atob(record.data);
+      const bytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+      return JSON.parse(await new Response(stream).text());
+    };
+    const notes = [];
+    for (const [key, summary] of Object.entries(items)) {
+      if (!key.startsWith('ln:note:')) continue;
+      const asset = await decodeAsset(items[key.replace('ln:note:', 'ln:asset:')]);
+      notes.push({...summary, ...asset});
+    }
+    return notes;
+  });
+}
+
+async function storedNote(serviceWorker, noteId) {
+  return (await storedNotes(serviceWorker)).find(note => note.noteid === noteId);
+}
+
 function boxOverlapArea(left, right) {
   const width = Math.max(0, Math.min(left.x + left.width, right.x + right.width) - Math.max(left.x, right.x));
   const height = Math.max(0, Math.min(left.y + left.height, right.y + right.height) - Math.max(left.y, right.y));
@@ -274,6 +300,56 @@ test('preserves the original two-layer element-selection UX', async () => {
   if (process.env.LIBERNOTE_CONTENT_DESKTOP_CAPTURE) {
     await page.screenshot({path: process.env.LIBERNOTE_CONTENT_DESKTOP_CAPTURE, animations: 'disabled'});
   }
+});
+
+test('creates and switches site-scoped note sets from the page toolbar', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+
+  const interactLayer = page.locator('#libernote-interact-layer');
+  const toolbar = interactLayer.locator('.libernote-editor');
+  let noteSetTrigger = toolbar.getByRole('button', {name:'笔记集：默认'});
+  await noteSetTrigger.click();
+  let noteSetMenu = interactLayer.getByRole('menu', {name:'笔记集'});
+  await expect(noteSetMenu).toBeVisible();
+  const [menuBox, toolbarBox, titleBox, newButtonBox] = await Promise.all([
+    noteSetMenu.boundingBox(),
+    toolbar.boundingBox(),
+    noteSetMenu.getByText('笔记集', {exact:true}).boundingBox(),
+    noteSetMenu.getByRole('menuitem', {name:'新建笔记集'}).boundingBox(),
+  ]);
+  expect(menuBox.y).toBeLessThan(toolbarBox.y);
+  expect(menuBox.y + menuBox.height).toBeGreaterThan(toolbarBox.y);
+  expect(menuBox.y + menuBox.height).toBeLessThan(toolbarBox.y + toolbarBox.height);
+  expect(newButtonBox.x).toBeGreaterThan(titleBox.x);
+  expect(newButtonBox.width).toBeLessThan(40);
+  if(process.env.LIBERNOTE_DESKTOP_NOTESET_CAPTURE){
+    await page.screenshot({path:process.env.LIBERNOTE_DESKTOP_NOTESET_CAPTURE, animations:'disabled'});
+  }
+  page.once('dialog', dialog => dialog.accept('研究资料'));
+  await noteSetMenu.getByRole('menuitem', {name:'新建笔记集'}).click();
+  noteSetTrigger = toolbar.getByRole('button', {name:'笔记集：研究资料'});
+  await expect(noteSetTrigger).toBeVisible();
+  await expect.poll(async () => serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get('ln:active-set:127.0.0.1', result => resolve(result['ln:active-set:127.0.0.1']))))).not.toBe('default');
+  await expect(page.locator('#libernote-interact-layer .libernote-note-set-status')).toHaveCount(0);
+
+  await noteSetTrigger.click();
+  noteSetMenu = interactLayer.getByRole('menu', {name:'笔记集'});
+  const defaultSet = noteSetMenu.getByRole('menuitemradio', {name:'默认'});
+  await defaultSet.click();
+  await expect(defaultSet).toHaveClass(/libernote-note-set-activating/);
+  await expect(noteSetMenu).toBeVisible();
+  const desktopListOverflow = await noteSetMenu.locator('.libernote-note-set-list').evaluate(element => ({
+    horizontal: element.scrollWidth > element.clientWidth,
+    vertical: element.scrollHeight > element.clientHeight,
+  }));
+  expect(desktopListOverflow).toEqual({horizontal:false, vertical:false});
+  await expect.poll(async () => serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get('ln:active-set:127.0.0.1', result => resolve(result['ln:active-set:127.0.0.1']))))).toBe('default');
+  await expect(noteSetMenu).toHaveCount(0);
+  await expect(page.locator('#libernote-interact-layer .libernote-note-set-status')).toHaveCount(0);
+  await page.close();
 });
 
 test('uses the mature SVG gooey metaball model for liquid preselection', async () => {
@@ -849,8 +925,8 @@ test('restores valid notes and repairs a dangling page index', async () => {
   await notePin.click();
   await expect(page.locator('#libernote-interact-layer').getByRole('dialog', {name: '笔记预览'})).toContainText('仍然有效的笔记');
   await expect.poll(async () => {
-    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get('127.0.0.1/', resolve)));
-    return items['127.0.0.1/']?.notelist;
+    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
+    return Object.entries(items).find(([key]) => key.startsWith('ln:page-index:127.0.0.1:default:'))?.[1]?.noteIds;
   }).toEqual(['valid-note']);
   expect(pageErrors).toEqual([]);
 });
@@ -895,8 +971,7 @@ test('supports notebook search, filters, editing, favorites, and mobile detail n
   await notebook.getByRole('button', {name: '新绿'}).click();
   await notebook.locator('.detail-actions').getByRole('button', {name: '完成'}).click();
   await expect.poll(async () => {
-    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get('note-cache', resolve)));
-    const note = items['note-cache'];
+    const note = await storedNote(serviceWorker, 'note-cache');
     return {title: note?.title, comment: note?.comment, tags: note?.tags, style: note?.style};
   }).toEqual({
     title: '缓存一致性排查',
@@ -907,8 +982,7 @@ test('supports notebook search, filters, editing, favorites, and mobile detail n
 
   await notebook.getByRole('button', {name: '收藏', exact: true}).click();
   await expect.poll(async () => {
-    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get('note-cache', resolve)));
-    return items['note-cache']?.favorite;
+    return (await storedNote(serviceWorker, 'note-cache'))?.favorite;
   }).toBe(true);
   await notebook.locator('.library-sidebar').getByRole('button', {name: /收藏/}).click();
   await expect(notebook.locator('.note-row')).toHaveCount(2);
@@ -1707,10 +1781,10 @@ test('unmounts a reused element when its content drifts and remounts it when con
   await expect(indicator).toHaveClass(/libernote-mount-indicator-yellow/);
   await expect(count).toHaveText('0/1');
   await expect.poll(async () => serviceWorker.evaluate(() => new Promise(resolve => {
-    chrome.storage.local.get('semantic-drift', result => resolve({
-      state: result['semantic-drift']?.mountState,
-      reason: result['semantic-drift']?.mountReason,
-    }));
+    chrome.storage.local.get(null, result => {
+      const note = Object.entries(result).find(([key, value]) => key.startsWith('ln:note:') && value?.noteid === 'semantic-drift')?.[1];
+      resolve({state: note?.mountState, reason: note?.mountReason});
+    });
   }))).toEqual({state: 'missing', reason: 'content-mismatch'});
 
   await page.locator('#title').evaluate(element => {
@@ -1719,10 +1793,10 @@ test('unmounts a reused element when its content drifts and remounts it when con
   await expect(indicator).toHaveClass(/libernote-mount-indicator-green/);
   await expect(count).toHaveText('1/1');
   await expect.poll(async () => serviceWorker.evaluate(() => new Promise(resolve => {
-    chrome.storage.local.get('semantic-drift', result => resolve({
-      state: result['semantic-drift']?.mountState,
-      reason: result['semantic-drift']?.mountReason ?? null,
-    }));
+    chrome.storage.local.get(null, result => {
+      const note = Object.entries(result).find(([key, value]) => key.startsWith('ln:note:') && value?.noteid === 'semantic-drift')?.[1];
+      resolve({state: note?.mountState, reason: note?.mountReason ?? null});
+    });
   }))).toEqual({state: 'mounted', reason: null});
 });
 
@@ -1742,6 +1816,34 @@ test('creates and focuses a colored element note by dragging the touch palette',
   await expect(palette).toBeVisible();
   await expect(palette.locator('.libernote-touch-color')).toHaveCount(4);
   await expect(interactLayer.locator('.libernote-editor')).toHaveCount(0);
+  const toolbarOrder = await palette.evaluate(element => Array.from(element.children).slice(0, 3).map(child => child.className));
+  expect(toolbarOrder[0]).toContain('libernote-touch-rail-button');
+  expect(toolbarOrder[1]).toContain('libernote-note-set-control-touch');
+  const noteSetButton = palette.getByRole('button', {name:'笔记集：默认'});
+  await noteSetButton.click();
+  const noteSetMenu = interactLayer.getByRole('menu', {name:'笔记集'});
+  await expect(noteSetMenu).toBeVisible();
+  await expect(noteSetMenu.getByRole('menuitem', {name:'新建笔记集'})).toBeVisible();
+  const [mobileMenuBox, noteSetButtonBox, paletteBox] = await Promise.all([
+    noteSetMenu.boundingBox(), noteSetButton.boundingBox(), palette.boundingBox(),
+  ]);
+  expect(mobileMenuBox.y).toBeLessThan(noteSetButtonBox.y + noteSetButtonBox.height);
+  expect(mobileMenuBox.y + mobileMenuBox.height).toBeGreaterThan(noteSetButtonBox.y);
+  expect(mobileMenuBox.x + mobileMenuBox.width).toBeGreaterThan(paletteBox.x);
+  expect(mobileMenuBox.x + mobileMenuBox.width).toBeLessThan(paletteBox.x + 20);
+  if(process.env.LIBERNOTE_TOUCH_NOTESET_CAPTURE){
+    await page.screenshot({path:process.env.LIBERNOTE_TOUCH_NOTESET_CAPTURE, animations:'disabled'});
+  }
+  const mobileDefaultSet = noteSetMenu.getByRole('menuitemradio', {name:/默认/});
+  await mobileDefaultSet.click();
+  await expect(mobileDefaultSet).toHaveClass(/libernote-note-set-activating/);
+  await expect(noteSetMenu).toBeVisible();
+  const mobileListOverflow = await noteSetMenu.locator('.libernote-note-set-list').evaluate(element => ({
+    horizontal: element.scrollWidth > element.clientWidth,
+    vertical: element.scrollHeight > element.clientHeight,
+  }));
+  expect(mobileListOverflow).toEqual({horizontal:false, vertical:false});
+  await expect(noteSetMenu).toHaveCount(0);
   const mobileRailTrigger = palette.locator('.libernote-touch-rail-button');
   await expect(mobileRailTrigger).toBeVisible();
   await expect(mobileRailTrigger).toHaveAccessibleName('展开笔记位置轨道');
@@ -2375,8 +2477,7 @@ test('restores a dynamic SPA element and uses DOM as the notebook primary repres
 
   let elementNote;
   await expect.poll(async () => {
-    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
-    elementNote = Object.values(items).find(value => value?.type === 'element' && value.anchor);
+    elementNote = (await storedNotes(serviceWorker)).find(value => value?.type === 'element' && value.anchor);
     return Boolean(elementNote?.domSnapshot?.html);
   }).toBe(true);
 
@@ -2385,8 +2486,7 @@ test('restores a dynamic SPA element and uses DOM as the notebook primary repres
   expect(elementNote.domSnapshot.html).toContain('Dynamic lesson');
   expect(elementNote.domSnapshot.pseudoCss).not.toContain('data:image/svg+xml');
   await page.waitForTimeout(300);
-  const settledItems = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
-  const settledElementNote = settledItems[elementNote.noteid];
+  const settledElementNote = await storedNote(serviceWorker, elementNote.noteid);
   expect(settledElementNote.pic).toBe('');
 
   await page.locator('[data-testid="dynamic-card"]').evaluate(element => element.remove());
@@ -2417,22 +2517,28 @@ test('restores a dynamic SPA element and uses DOM as the notebook primary repres
   expect(pixelComparison.ratio).toBeLessThan(0.02);
 
   await serviceWorker.evaluate(async note => {
-    const pageKey = note.hostname + note.pathname;
+    const siteKey = note.siteKey ?? note.hostname;
+    const setId = note.setId ?? 'default';
+    const pageKey = `ln:page-index:${encodeURIComponent(siteKey)}:${encodeURIComponent(setId)}:${encodeURIComponent(note.pathname)}`;
     const page = await new Promise(resolve => chrome.storage.local.get(pageKey, items => resolve(items[pageKey])));
-    page.notelist.push('fallback-screenshot-note');
+    page.noteIds.push('fallback-screenshot-note');
+    const noteKey = `ln:note:${encodeURIComponent(siteKey)}:${encodeURIComponent(setId)}:fallback-screenshot-note`;
+    const assetKey = `ln:asset:${encodeURIComponent(siteKey)}:${encodeURIComponent(setId)}:fallback-screenshot-note`;
     await new Promise(resolve => chrome.storage.local.set({
       [pageKey]: page,
-      'fallback-screenshot-note': {
+      [noteKey]: {
         type: 'element',
         noteid: 'fallback-screenshot-note',
+        noteId: 'fallback-screenshot-note',
+        siteKey,
+        setId,
         hostname: note.hostname,
         pathname: note.pathname,
         anchor: note.anchor,
         style: 'default',
         comment: '',
-        pic: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
-        domSnapshot: null,
       },
+      [assetKey]: {version:1, encoding:'json', data:{pic:'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==', domSnapshot:null}},
     }, resolve));
   }, elementNote);
   await notebook.reload();
@@ -2580,8 +2686,7 @@ test('preserves native DOM interaction inside the notebook snapshot', async () =
   await expect(page.locator('#libernote-interact-layer .libernote-color-selector')).toBeAttached();
 
   await expect.poll(async () => {
-    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
-    return Object.values(items).some(value => value?.domSnapshot?.html?.includes('Show saved details'));
+    return (await storedNotes(serviceWorker)).some(value => value?.domSnapshot?.html?.includes('Show saved details'));
   }).toBe(true);
 
   const notebook = await context.newPage();
@@ -2621,9 +2726,8 @@ test('creates a deferred screenshot only when DOM capture is unsupported', async
 
   let fallbackNote;
   await expect.poll(async () => {
-    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
-    fallbackNote = Object.values(items).find(value => value?.type === 'element' && value?.anchor?.attributes?.['data-testid'] === 'fallback-canvas');
-    return fallbackNote?.pic?.startsWith('data:image/png;base64,');
+    fallbackNote = (await storedNotes(serviceWorker)).find(value => value?.type === 'element' && value?.anchor?.attributes?.['data-testid'] === 'fallback-canvas');
+    return fallbackNote?.pic?.startsWith('data:image/webp;base64,');
   }).toBe(true);
   expect(fallbackNote.domSnapshot).toBeNull();
 
@@ -2650,8 +2754,7 @@ test('preserves a running CSS animation inside the notebook snapshot', async () 
   await createButton.click();
 
   await expect.poll(async () => {
-    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
-    return Object.values(items).some(value => value?.domSnapshot?.html?.includes('animated-dot'));
+    return (await storedNotes(serviceWorker)).some(value => value?.domSnapshot?.html?.includes('animated-dot'));
   }).toBe(true);
 
   const notebook = await context.newPage();
@@ -2682,8 +2785,7 @@ test('preserves parent-driven and self-hover child animations', async () => {
   await createButton.click();
 
   await expect.poll(async () => {
-    const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
-    return Object.values(items).some(value => value?.domSnapshot?.html?.includes('hover-animated-dot'));
+    return (await storedNotes(serviceWorker)).some(value => value?.domSnapshot?.html?.includes('hover-animated-dot'));
   }).toBe(true);
 
   const notebook = await context.newPage();

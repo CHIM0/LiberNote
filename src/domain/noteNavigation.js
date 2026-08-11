@@ -34,6 +34,7 @@ function validPendingEntries(entries, now) {
     return entries.filter(entry => (
         entry
         && typeof entry.noteid === 'string'
+        && (entry.setId === undefined || typeof entry.setId === 'string')
         && typeof entry.hostname === 'string'
         && typeof entry.pathname === 'string'
         && Number.isFinite(entry.createdAt)
@@ -49,6 +50,7 @@ async function queueNoteNavigation(note, {
     const entries = validPendingEntries(await storageGet(storageArea, NOTE_NAVIGATION_KEY), now);
     entries.push({
         noteid: note.noteid,
+        setId: note.setId ?? note.ref?.setId ?? 'default',
         hostname: note.hostname,
         pathname: note.pathname,
         createdAt: now,

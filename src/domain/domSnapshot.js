@@ -471,7 +471,7 @@ function createSnapshotDocument(snapshot) {
     const contextBackgroundColor = /^rgb\(\d{1,3}, \d{1,3}, \d{1,3}\)$/.test(snapshot.contextBackgroundColor ?? '')
         ? snapshot.contextBackgroundColor
         : 'transparent';
-    return `<!doctype html><html><head><meta charset="utf-8"><base href="${escapeHtmlAttribute(snapshot.baseUrl ?? '')}"><style>html,body{margin:0;padding:0;width:${width}px;min-height:${height}px;overflow:hidden;background:${contextBackgroundColor}}*,*::before,*::after{caret-color:transparent!important}${pseudoCss}${animationCss}${interactionCss}</style></head><body>${snapshot.html}</body></html>`;
+    return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; font-src data:"><base href="${escapeHtmlAttribute(snapshot.baseUrl ?? '')}"><style>html,body{margin:0;padding:0;width:${width}px;min-height:${height}px;overflow:hidden;background:${contextBackgroundColor}}*,*::before,*::after{caret-color:transparent!important}${pseudoCss}${animationCss}${interactionCss}</style></head><body>${snapshot.html}</body></html>`;
 }
 
 export { captureDomSnapshot, captureDomSnapshotWhenIdle, createSnapshotDocument, isValidDomSnapshot };

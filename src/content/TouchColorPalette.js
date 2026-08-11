@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {CaretDown, CaretUp, ListBullets} from '@phosphor-icons/react';
 import {MARK_COLORS, selectableElementAtPoint, isAncestorElement} from './touch';
+import NoteSetPopover from './NoteSetPopover';
 
 // 手指从当前预览元素移到其祖先容器上时，需要停留这么久才切换预览，
 // 避免只是划过容器留白就瞬间把选框放大成整个容器。
@@ -14,6 +15,10 @@ function TouchColorPalette({
     onOpenNotebook,
     railExpanded = false,
     onToggleRail = () => {},
+    noteSets = [],
+    activeSetId = '',
+    onSwitchNoteSet = () => {},
+    onCreateNoteSet = () => {},
 }) {
     const activeDrag = useRef(null);
     const activeListeners = useRef(null);
@@ -168,6 +173,13 @@ function TouchColorPalette({
                     ? <CaretDown size={18} weight="bold" aria-hidden="true" />
                     : <CaretUp size={18} weight="bold" aria-hidden="true" />}
             </button>
+            <NoteSetPopover
+                noteSets={noteSets}
+                activeSetId={activeSetId}
+                onSwitchNoteSet={onSwitchNoteSet}
+                onCreateNoteSet={onCreateNoteSet}
+                placement="touch"
+            />
             <button
                 type="button"
                 className="libernote-touch-notebook-button"

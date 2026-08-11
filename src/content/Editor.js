@@ -8,10 +8,12 @@ import Button from './Button';
 import RichTextEditor from '../components/RichTextEditor';
 import {sanitizeCommentHtml} from '../domain/richText';
 import {contentClient, ChromeMessage} from '../chrome'
-import { Sticker } from './sticker';
+import {PageNoteSession} from './PageNoteSession';
+import {NoteSetStore} from '../utils';
 import { mergeAll } from './sticker/geometry';
 import TouchColorPalette from './TouchColorPalette';
 import DesktopNoteNavigator from './DesktopNoteNavigator';
+import NoteSetPopover from './NoteSetPopover';
 import {isTouchInput, MARK_COLORS} from './touch';
     // 创建文本选择框
 function Editor({rects}) {
@@ -38,7 +40,16 @@ function Editor({rects}) {
     const [noteRailExpanded, setNoteRailExpanded] = useState(false);
     const [focusNoteId, setFocusNoteId] = useState(null);
     const [touchEditRequest, setTouchEditRequest] = useState(null);
+    const [noteSets, setNoteSets] = useState([]);
+    const [activeNoteSet, setActiveNoteSet] = useState(null);
+    const [noteSetNotice, setNoteSetNotice] = useState('');
+    const sessionRef = useRef(null);
+    const draftStateRef = useRef(null);
+    const activeSetIdRef = useRef(null);
+    const switchRequestRef = useRef(0);
     const touchEditRequestSequence = useRef(0);
+    draftStateRef.current = {curSelectedNoteid, curSelectedElement, curComment};
+    activeSetIdRef.current = activeNoteSet?.setId ?? null;
     function stopPropagation(event){
         event.stopPropagation()
     }
@@ -68,7 +79,16 @@ function Editor({rects}) {
         if(isopen)eventBus.emit('switchElementSelector',{state});
     }
     function currentSticker(){
-        return stickers[window.location.hostname+window.location.pathname];
+        return sessionRef.current;
+    }
+    function persistCurrentDraft(){
+        const {curSelectedNoteid:noteId, curSelectedElement:selected, curComment:comment} = draftStateRef.current ?? {};
+        const sticker = currentSticker();
+        if(!noteId || !sticker) return Promise.resolve();
+        const value = sanitizeCommentHtml(comment);
+        if(selected instanceof Range) return sticker.changeRangeComment(selected, noteId, value);
+        if(selected instanceof Element) return sticker.changeElementComment(selected, noteId, value);
+        return Promise.resolve();
     }
     function requestTouchEdit(noteid){
         if(!touchMode || !noteid) return;
@@ -114,13 +134,13 @@ function Editor({rects}) {
     function clickdeleteHandler(){
         if(curSelectedElement){
             if(curSelectedElement instanceof Range){
-                stickers[window.location.hostname+window.location.pathname].removeRange(curSelectedElement, curSelectedNoteid);
+                currentSticker()?.removeRange(curSelectedElement, curSelectedNoteid);
                 // 移除交互区
                 setTriggerRanges(triggerRanges.filter(item => item.range !== curSelectedElement));
             }
             // 如果是元素对象
             if(curSelectedElement instanceof Element){
-                stickers[window.location.hostname+window.location.pathname].removeElement(curSelectedElement);
+                currentSticker()?.removeElement(curSelectedElement);
             }
             setIsSticked(false);
             isStickedRef.current = false;
@@ -164,11 +184,11 @@ function Editor({rects}) {
     let setid;
     function resizeEventHandler(event){
         // TODO 清空笔记内容
-        stickers[window.location.hostname+window.location.pathname].closeSticker();
+        currentSticker()?.closeSticker();
         clearTimeout(setid);
         setid = setTimeout(()=>{
             switchElementSelector(true);
-            stickers[window.location.hostname+window.location.pathname].reloadStick();
+            currentSticker()?.reloadStick();
         },500)
     }
     let changeToRect = (range, noteid)=>{
@@ -178,7 +198,7 @@ function Editor({rects}) {
             eventBus.emit('changeRect',{rect:range});
             setIsSticked(true);
             setCurSelectedNoteid(noteid);
-            let {comment} = stickers[window.location.hostname+window.location.pathname].checksticker(range, noteid);
+            let {comment} = currentSticker()?.checksticker(range, noteid) ?? {};
             if(comment){
                 setCurComment(comment);
             }else{
@@ -255,49 +275,58 @@ function Editor({rects}) {
     useEffect(()=>{
         if(!touchMode && curComment)setIsTextEditorOpen(true);
     }, [curComment, touchMode])
-    // stickers 调用相关
     useEffect(()=>{
-        let timer;
-        let createSticker = ()=>{
-            setTimeout(()=>{
-                let hostname = window.location.hostname;
-                let pathname = window.location.pathname;
-                if(!stickers[hostname+pathname]){
-                    // 若没有现有sticker，则创建一个
-                    let sticker = new Sticker(setTriggerRanges, {onNotesChange:setMountedNotes, onMountStateChange:setMountSummary});
-                    setStickers({...stickers, [hostname+pathname]:sticker});
-                }else{
-                    // 若有sticker，则直接沿用
-                    stickers[hostname+pathname].reloadStick();
-                }
-            },0);
+        let cancelled = false;
+        const siteKey = window.location.hostname;
+        const refresh = async setId => {
+            const storedActive = setId ? null : await NoteSetStore.getActive(siteKey);
+            const sets = await NoteSetStore.list(siteKey);
+            const active = setId ? sets.find(item => item.setId === setId) : storedActive;
+            if(cancelled) return;
+            setNoteSets(sets);
+            setActiveNoteSet(active ?? sets.find(item => item.isDefault) ?? null);
         };
-        let observer = new MutationObserver(mutations=> {
-            let change = false;
-            mutations.forEach(function(mutation) {
-                if(mutation.target.id !== 'libernote-paint-layer' && mutation.target.id !== 'libernote-interact-layer'){
-                    change = true;
-                }
-            });
-            if(change){
-                // 判断origin是否变化
-                let curOrigin = window.location.hostname+window.location.pathname;
-                if(curOrigin !== origin){
-                    stickers[origin].closeSticker();
-                    setOrigin(curOrigin);
-                    clearTimeout(timer);
-                    timer = setTimeout(()=>{
-                        createSticker();
-                    },500);
-                }
+        refresh();
+        const unsubscribe = NoteSetStore.subscribeActive(siteKey, async setId => {
+            if(setId === activeSetIdRef.current) return refresh(setId);
+            try{
+                await persistCurrentDraft();
+                await refresh(setId);
+            }catch(error){
+                setNoteSetNotice(`外部切换已中止：${error.message}`);
+                if(activeSetIdRef.current) await NoteSetStore.setActive(siteKey, activeSetIdRef.current).catch(() => {});
             }
+        });
+        return ()=>{
+            cancelled = true;
+            unsubscribe();
+        };
+    }, [window.location.hostname]);
+    useEffect(()=>{
+        if(!activeNoteSet) return undefined;
+        const noteSetRef = {siteKey:window.location.hostname, setId:activeNoteSet.setId};
+        const session = new PageNoteSession(setTriggerRanges, {
+            noteSetRef,
+            onNotesChange:setMountedNotes,
+            onMountStateChange:setMountSummary,
+        });
+        sessionRef.current = session;
+        setStickers({[`${origin}:${activeNoteSet.setId}`]:session});
+        return ()=>{
+            session.dispose();
+            if(sessionRef.current === session) sessionRef.current = null;
+        };
+    }, [origin, activeNoteSet?.setId]);
+    useEffect(()=>{
+        const observer = new MutationObserver(mutations => {
+            if(!mutations.some(mutation => mutation.target.id !== 'libernote-paint-layer' && mutation.target.id !== 'libernote-interact-layer')) return;
+            const nextOrigin = window.location.hostname + window.location.pathname;
+            if(nextOrigin !== origin) setOrigin(nextOrigin);
         });
         observer.observe(document.body, {childList:true, subtree:true});
         setObserver(observer);
-        return ()=>{
-            observer.disconnect();
-        }
-    }, [stickers,origin])
+        return ()=>observer.disconnect();
+    }, [origin]);
     function troller(func, context) {
         let timer;
         return function () {
@@ -332,9 +361,9 @@ function Editor({rects}) {
                 : `已挂载 ${mountSummary.mounted} 条，共 ${mountSummary.total} 条，点击打开笔记列表`;
     function onColorSelector(color){
         if(curSelectedElement instanceof Range){
-            stickers[window.location.hostname+window.location.pathname].refreshRange(curSelectedElement, curSelectedNoteid, {stylename:color});
+            currentSticker()?.refreshRange(curSelectedElement, curSelectedNoteid, {stylename:color});
         }else if(curSelectedElement instanceof Element){
-            stickers[window.location.hostname+window.location.pathname].refreshElement(curSelectedElement, curSelectedNoteid, {stylename:color});
+            currentSticker()?.refreshElement(curSelectedElement, curSelectedNoteid, {stylename:color});
         }
     }
     function previewTouchSelection(element, pointPosition){
@@ -370,16 +399,10 @@ function Editor({rects}) {
         event.currentTarget.classList.remove('libernote-color-button-active');
     }
     const saveCurrentComment = ()=>{
-        if(!curSelectedNoteid) return;
-        const sticker = currentSticker();
-        if(!sticker) return;
         const value = sanitizeCommentHtml(curComment);
-        if(curSelectedElement instanceof Range){
-            sticker.changeRangeComment(curSelectedElement, curSelectedNoteid, value);
-        }else if(curSelectedElement instanceof Element){
-            sticker.changeElementComment(curSelectedElement, curSelectedNoteid, value);
-        }
+        const saved = persistCurrentDraft();
         setCurComment(value);
+        return saved;
     }
     const saveAndCloseComment = ()=>{
         saveCurrentComment();
@@ -400,23 +423,24 @@ function Editor({rects}) {
         closeTouchEditor();
     }
     useEffect(()=>{
-        let hostname = window.location.hostname;
-        let pathname = window.location.pathname;
-        setTimeout(()=>{
-            let sticker = new Sticker(setTriggerRanges, {onNotesChange:setMountedNotes, onMountStateChange:setMountSummary});
-            setStickers({...stickers, [hostname+pathname]:sticker});
-        },500);
-    },[])
-    useEffect(()=>{
         let cancelled = false;
         contentClient.sendMessage(new ChromeMessage('consume-note-navigation', {
             hostname:window.location.hostname,
             pathname:window.location.pathname,
-        })).then(response => {
-            if(!cancelled && response?.noteid) setFocusNoteId(response.noteid);
+        })).then(async response => {
+            if(cancelled || !response?.noteid) return;
+            if(response.setId && response.setId !== activeNoteSet?.setId){
+                try{
+                    await NoteSetStore.setActive(window.location.hostname, response.setId);
+                }catch(error){
+                    setNoteSetNotice(`无法切换到笔记所在笔记集：${error.message}`);
+                    return;
+                }
+            }
+            if(!cancelled) setFocusNoteId(response.noteid);
         });
         return ()=>{ cancelled = true; };
-    },[origin]);
+    },[origin, activeNoteSet?.setId]);
     function saveTouchPreviewNote(noteItem, comment){
         const sticker = currentSticker();
         if(!sticker) return;
@@ -440,6 +464,38 @@ function Editor({rects}) {
         if(!sticker) return;
         if(noteItem.type === 'range') sticker.refreshRange(noteItem.target, noteItem.noteid, {stylename:color});
         else sticker.refreshElement(noteItem.target, noteItem.noteid, {stylename:color});
+    }
+    async function switchNoteSet(setId){
+        if(!setId || setId === activeNoteSet?.setId) return;
+        const requestId = ++switchRequestRef.current;
+        setNoteSetNotice('');
+        try{
+            await saveCurrentComment();
+            if(requestId !== switchRequestRef.current) return;
+            setCurSelectedElement(null);
+            setCurSelectedNoteid(null);
+            setCurComment('');
+            setIsTextEditorOpen(false);
+            setNoteRailExpanded(false);
+            eventBus.emit('clearTextRects');
+            await NoteSetStore.setActive(window.location.hostname, setId);
+            if(requestId !== switchRequestRef.current) return;
+        }catch(error){
+            setNoteSetNotice(`切换失败：${error.message}`);
+        }
+    }
+    async function createNoteSet(){
+        const name = window.prompt('新笔记集名称');
+        if(name === null) return;
+        setNoteSetNotice('');
+        try{
+            await saveCurrentComment();
+            const created = await NoteSetStore.create(window.location.hostname, name);
+            setNoteSets(await NoteSetStore.list(window.location.hostname));
+            setActiveNoteSet(created);
+        }catch(error){
+            setNoteSetNotice(`创建失败：${error.message}`);
+        }
     }
     // TODO 鼠标进入editor之后复原selector状态
     return (
@@ -515,6 +571,10 @@ function Editor({rects}) {
             onOpenNotebook={openMainpage}
             railExpanded={noteRailExpanded}
             onToggleRail={()=>setNoteRailExpanded(value => !value)}
+            noteSets={noteSets}
+            activeSetId={activeNoteSet?.setId ?? ''}
+            onSwitchNoteSet={switchNoteSet}
+            onCreateNoteSet={createNoteSet}
         />}
         <DesktopNoteNavigator
             notes={mountedNotes}
@@ -544,6 +604,13 @@ function Editor({rects}) {
             <div className={`libernote-editor-main libernote-editor-close`}>
             </div>
             <div className='libernote-editor-bottom-middle'>
+                <NoteSetPopover
+                    noteSets={noteSets}
+                    activeSetId={activeNoteSet?.setId ?? ''}
+                    onSwitchNoteSet={switchNoteSet}
+                    onCreateNoteSet={createNoteSet}
+                    placement="desktop"
+                />
                 <SwitchButton triggerKey={'e'} ariaLabel="切换元素选择" handler={()=>{}} switcher={(res)=>{setIsopen(res);}}>
                     <Power size={19} />
                 </SwitchButton>
@@ -560,6 +627,7 @@ function Editor({rects}) {
                     </span>
                 </Button>
             </div>
+            {noteSetNotice && <span className="libernote-note-set-status" role="status">{noteSetNotice}</span>}
             <button
                 type="button"
                 className={`libernote-note-rail-trigger${noteRailExpanded ? ' libernote-note-rail-trigger-expanded' : ''}`}

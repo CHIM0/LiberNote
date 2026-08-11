@@ -165,6 +165,27 @@ textarea:focus-visible {
       background-repeat: no-repeat;
       color: var(--ln-secondary);
     }
+
+    button { min-height: 50px; }
+
+    .site-copy {
+      display: grid;
+      min-width: 0;
+      gap: 2px;
+
+      span,
+      em {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      em {
+        color: var(--ln-tertiary);
+        font-size: 10px;
+        font-style: normal;
+      }
+    }
   }
 }
 
@@ -230,6 +251,8 @@ textarea:focus-visible {
   background: rgba(255, 255, 255, .72);
   backdrop-filter: blur(28px) saturate(1.2);
 }
+
+.mobile-filter-toggle { display: none; }
 
 .search-field {
   display: flex;
@@ -334,6 +357,37 @@ textarea:focus-visible {
     font-size: 12px;
     white-space: nowrap;
   }
+
+  .set-manager {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    gap: 5px;
+
+    select,
+    button {
+      height: 34px;
+      border: 1px solid var(--ln-line-strong);
+      border-radius: 9px;
+      background: var(--ln-panel-solid);
+      color: var(--ln-text);
+    }
+
+    select { max-width: 170px; }
+    button { padding: 0 9px; cursor: pointer; }
+  }
+}
+
+.load-more {
+  display: block;
+  min-height: 38px;
+  margin: 14px auto 24px;
+  padding: 0 18px;
+  border: 1px solid var(--ln-line-strong);
+  border-radius: 10px;
+  background: var(--ln-panel-solid);
+  color: var(--ln-accent);
+  cursor: pointer;
 }
 
 .workspace {
@@ -987,7 +1041,7 @@ textarea:focus-visible {
   }
 
   .library-main {
-    grid-template-rows: 68px 56px minmax(0, 1fr);
+    grid-template-rows: 68px auto minmax(0, 1fr);
     height: 100%;
   }
 
@@ -998,21 +1052,40 @@ textarea:focus-visible {
   }
 
   .search-field {
-    width: 100%;
+    width: calc(100% - 50px);
     height: 44px;
     border-radius: 14px;
     background: rgba(230, 233, 242, .76);
   }
 
+  .mobile-filter-toggle {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    margin-left: 8px;
+    border: 1px solid var(--ln-line-strong);
+    border-radius: 13px;
+    background: var(--ln-panel-solid);
+    color: var(--ln-secondary);
+  }
+
   .filter-bar {
+    display: none;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 7px;
     padding: 7px 14px 9px;
+    overflow: visible;
     background: rgba(248, 249, 253, .82);
+
+    &.filter-bar-open { display: grid; }
 
     label {
       height: 36px;
       padding: 0 9px;
       border-radius: 12px;
+
+      select { width: 100%; max-width: none; }
 
       svg {
         display: none;
@@ -1022,6 +1095,13 @@ textarea:focus-visible {
     .clear-filter,
     .result-count {
       display: none;
+    }
+
+    .set-manager {
+      grid-column: 1 / -1;
+      flex-wrap: wrap;
+
+      select { flex: 1; max-width: none; }
     }
   }
 
@@ -1166,7 +1246,7 @@ textarea:focus-visible {
     bottom: max(8px, env(safe-area-inset-bottom));
     left: 10px;
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     min-height: 58px;
     padding: 5px;
     border: 1px solid rgba(255, 255, 255, .84);

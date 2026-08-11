@@ -3,28 +3,31 @@ import {
   ArrowLeft,
   ArrowSquareOut,
   Check,
-  DownloadSimple,
+  Database,
   FileText,
+  Funnel,
   GlobeSimple,
   ListBullets,
   MagnifyingGlass,
   NoteBlank,
   Palette,
   PencilSimple,
+  Plus,
+  Stack,
   Star,
   Tag,
   Trash,
-  UploadSimple,
   Warning,
   X,
 } from '@phosphor-icons/react';
 import './main.scss';
 import appIcon from '../static/images/icon-128.png';
 import DomSnapshotFrame from './DomSnapshotFrame';
+import DataManagementDialog from './DataManagementDialog';
 import RichTextEditor, {CommentContent} from '../components/RichTextEditor';
 import {commentToPlainText, sanitizeCommentHtml} from '../domain/richText';
 import {isValidDomSnapshot} from '../domain/domSnapshot';
-import {NotesStorage} from '../utils';
+import {BackupModule, NoteRepository, NoteSetStore} from '../utils';
 import {ChromeMessage, contentClient} from '../chrome';
 
 const COLORS = {
@@ -33,6 +36,13 @@ const COLORS = {
   yellow: {label: '暖黄', value: '#f4d83d', soft: 'rgba(244, 216, 61, .16)'},
   green: {label: '新绿', value: '#65d866', soft: 'rgba(101, 216, 102, .14)'},
 };
+
+const DEFAULT_SET_ID = 'default';
+
+function noteIdentity(note) {
+  const ref = note?.ref ?? note;
+  return ref ? `${ref.siteKey ?? note.hostname}\u0000${ref.setId ?? DEFAULT_SET_ID}\u0000${ref.noteId ?? note.noteid}` : '';
+}
 
 function plainText(value = '') {
   return commentToPlainText(value);
@@ -117,6 +127,7 @@ async function openOriginal(note) {
     const response = await contentClient.sendMessage(new ChromeMessage('open-note', {
       url,
       noteid: note.noteid,
+      setId: note.setId ?? note.ref?.setId ?? DEFAULT_SET_ID,
       hostname: note.hostname,
       pathname: note.pathname,
     }));
@@ -138,7 +149,7 @@ function NoteDetail({note, onChange, onDelete, onCloseMobile}) {
       style: note.style ?? 'default',
     });
     setEditing(false);
-  }, [note?.noteid]);
+  }, [noteIdentity(note)]);
 
   if (!note) {
     return <section className="note-detail note-detail-empty">
@@ -152,7 +163,7 @@ function NoteDetail({note, onChange, onDelete, onCloseMobile}) {
   const hasDomSnapshot = note.type === 'element' && isValidDomSnapshot(note.domSnapshot);
   const save = async () => {
     const nextTags = draft.tags.map(tagValue => tagValue.trim()).filter(Boolean).slice(0, 8);
-    await onChange(note.noteid, {
+    await onChange(note, {
       title: draft.title.trim(),
       comment: sanitizeCommentHtml(draft.comment),
       tags: [...new Set(nextTags)],
@@ -189,7 +200,7 @@ function NoteDetail({note, onChange, onDelete, onCloseMobile}) {
             type="button"
             className={`icon-button${note.favorite ? ' icon-button-active' : ''}`}
             aria-label={note.favorite ? '取消收藏' : '收藏'}
-            onClick={() => onChange(note.noteid, {favorite: !note.favorite})}
+            onClick={() => onChange(note, {favorite: !note.favorite})}
           >
             <Star size={19} weight={note.favorite ? 'fill' : 'regular'} />
           </button>
@@ -268,104 +279,166 @@ function NoteDetail({note, onChange, onDelete, onCloseMobile}) {
 function Main() {
   const route = useMemo(initialRoute, []);
   const [notes, setNotes] = useState([]);
-  const [selectedNoteId, setSelectedNoteId] = useState(null);
+  const [catalog, setCatalog] = useState([]);
+  const [selectedNoteKey, setSelectedNoteKey] = useState(null);
+  const [selectedNote, setSelectedNote] = useState(null);
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState('all');
+  const [noteSetScope, setNoteSetScope] = useState('active');
   const [site, setSite] = useState(route.hostname ?? 'all');
+  const [setFilter, setSetFilter] = useState('all');
   const [type, setType] = useState('all');
   const [tag, setTag] = useState('all');
   const [style, setStyle] = useState('all');
   const [mountFilter, setMountFilter] = useState(route.mountFilter ?? 'all');
   const [notice, setNotice] = useState('');
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
+  const [dataDialogOpen, setDataDialogOpen] = useState(false);
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [visibleLimit, setVisibleLimit] = useState(100);
   const [dataVersion, setDataVersion] = useState(0);
 
   useEffect(() => {
-    NotesStorage.getAllNotes().then(result => {
+    let cancelled = false;
+    Promise.all([
+      NoteRepository.query({scope: noteSetScope, includeRepresentation: false}),
+      BackupModule.catalog(),
+    ]).then(([result, nextCatalog]) => {
+      if (cancelled) return;
       setNotes(result);
+      setCatalog(nextCatalog);
       const routed = result.find(note => note.hostname === route.hostname
         && note.pathname === route.pathname
         && (route.mountFilter !== 'unmounted' || isUnmounted(note)));
-      setSelectedNoteId(current => current && result.some(note => note.noteid === current) ? current : routed?.noteid ?? result[0]?.noteid ?? null);
-    });
-  }, [dataVersion]);
+      setSelectedNoteKey(current => current && result.some(note => noteIdentity(note) === current)
+        ? current
+        : noteIdentity(routed ?? result[0]) || null);
+    }).catch(error => setNotice(error.message));
+    return () => { cancelled = true; };
+  }, [dataVersion, noteSetScope]);
 
-  const sites = useMemo(() => [...new Set(notes.map(note => note.hostname))], [notes]);
+  useEffect(() => {
+    const unsubscribers = catalog.map(item => NoteSetStore.subscribeActive(item.siteKey, () => {
+      setDataVersion(version => version + 1);
+    }));
+    return () => unsubscribers.forEach(unsubscribe => unsubscribe?.());
+  }, [catalog.map(item => item.siteKey).join('|')]);
+
+  const sites = useMemo(() => [...new Set([...catalog.map(item => item.siteKey), ...notes.map(note => note.hostname)])], [catalog, notes]);
   const tags = useMemo(() => [...new Set(notes.flatMap(note => Array.isArray(note.tags) ? note.tags : []))].sort(), [notes]);
   const siteCounts = useMemo(() => Object.fromEntries(sites.map(hostname => [hostname, notes.filter(note => note.hostname === hostname).length])), [sites, notes]);
+  const availableSets = useMemo(() => (site === 'all'
+    ? catalog.flatMap(item => item.noteSets.map(noteSet => ({...noteSet, siteKey: item.siteKey})))
+    : catalog.find(item => item.siteKey === site)?.noteSets ?? []).filter(noteSet => noteSetScope === 'all' || noteSet.active), [catalog, site, noteSetScope]);
+  const selectedSiteCatalog = catalog.find(item => item.siteKey === site);
+  const activeSet = selectedSiteCatalog?.noteSets.find(item => item.active);
 
   const filtered = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase();
     return notes.filter(note => {
       if (scope === 'favorites' && !note.favorite) return false;
       if (site !== 'all' && note.hostname !== site) return false;
+      if (setFilter !== 'all') {
+        const filterValue = site === 'all' ? `${note.hostname}\u0000${note.setId}` : note.setId;
+        if (filterValue !== setFilter) return false;
+      }
       if (type !== 'all' && note.type !== type) return false;
       if (style !== 'all' && (note.style ?? 'default') !== style) return false;
       if (mountFilter === 'unmounted' && !isUnmounted(note)) return false;
       if (tag !== 'all' && !(note.tags ?? []).includes(tag)) return false;
       if (!normalizedQuery) return true;
-      return [noteTitle(note), noteExcerpt(note), note.hostname, note.pathname, ...(note.tags ?? [])]
+      return [noteTitle(note), noteExcerpt(note), note.hostname, note.pathname, note.setName, ...(note.tags ?? [])]
         .join(' ').toLocaleLowerCase().includes(normalizedQuery);
     }).sort((left, right) => {
       const leftTime = new Date(left.updatedAt ?? left.createdAt ?? 0).getTime();
       const rightTime = new Date(right.updatedAt ?? right.createdAt ?? 0).getTime();
       return rightTime - leftTime;
     });
-  }, [notes, query, scope, site, type, style, tag, mountFilter]);
+  }, [notes, query, scope, site, setFilter, type, style, tag, mountFilter]);
 
   useEffect(() => {
-    if (selectedNoteId && filtered.some(note => note.noteid === selectedNoteId)) return;
-    setSelectedNoteId(filtered[0]?.noteid ?? null);
-  }, [filtered, selectedNoteId]);
+    if (selectedNoteKey && filtered.some(note => noteIdentity(note) === selectedNoteKey)) return;
+    setSelectedNoteKey(noteIdentity(filtered[0]) || null);
+  }, [filtered, selectedNoteKey]);
+
+  useEffect(() => {
+    setVisibleLimit(100);
+  }, [query, scope, noteSetScope, site, setFilter, type, style, tag, mountFilter]);
+
+  useEffect(() => {
+    const summary = notes.find(note => noteIdentity(note) === selectedNoteKey);
+    if (!summary) {
+      setSelectedNote(null);
+      return;
+    }
+    let cancelled = false;
+    NoteRepository.find(summary.ref ?? summary).then(fullNote => {
+      if (!cancelled) setSelectedNote(fullNote ? {...fullNote, setName: summary.setName} : null);
+    }).catch(error => setNotice(error.message));
+    return () => { cancelled = true; };
+  }, [notes, selectedNoteKey]);
 
   const grouped = useMemo(() => {
     const result = new Map();
-    filtered.forEach(note => {
-      const key = `${note.hostname}${note.pathname}`;
-      if (!result.has(key)) result.set(key, {hostname: note.hostname, pathname: note.pathname, notes: []});
+    filtered.slice(0, visibleLimit).forEach(note => {
+      const key = `${note.hostname}\u0000${note.setId}\u0000${note.pathname}`;
+      if (!result.has(key)) result.set(key, {hostname: note.hostname, pathname: note.pathname, setId: note.setId, setName: note.setName, notes: []});
       result.get(key).notes.push(note);
     });
     return [...result.values()];
-  }, [filtered]);
+  }, [filtered, visibleLimit]);
 
-  const selectedNote = notes.find(note => note.noteid === selectedNoteId) ?? null;
-  const updateNote = async (noteid, patch) => {
-    await NotesStorage.changeNote(noteid, patch);
-    const updated = await NotesStorage.getNote(noteid);
-    if (updated) setNotes(current => current.map(note => note.noteid === noteid ? updated : note));
+  const updateNote = async (note, patch) => {
+    const ref = note.ref ?? note;
+    await NoteRepository.update(ref, patch);
+    const [summary, full] = await Promise.all([
+      NoteRepository.findSummary(ref),
+      NoteRepository.find(ref),
+    ]);
+    if (summary) setNotes(current => current.map(item => noteIdentity(item) === noteIdentity(summary) ? {...summary, setName: item.setName} : item));
+    if (full) setSelectedNote({...full, setName: note.setName});
   };
   const deleteNote = async note => {
     if (!window.confirm(`删除“${noteTitle(note)}”？此操作无法撤销。`)) return;
-    await NotesStorage.deleteNote(note.noteid);
-    setNotes(current => current.filter(item => item.noteid !== note.noteid));
+    await NoteRepository.remove(note.ref ?? note);
+    setNotes(current => current.filter(item => noteIdentity(item) !== noteIdentity(note)));
     setMobileDetailOpen(false);
   };
   const clearFilters = () => {
-    setQuery(''); setSite('all'); setType('all'); setTag('all'); setStyle('all'); setScope('all'); setMountFilter('all');
+    setQuery(''); setSite('all'); setSetFilter('all'); setType('all'); setTag('all'); setStyle('all'); setScope('all'); setMountFilter('all');
   };
 
-  const downloadHandle = async () => {
-    const items = await NotesStorage.exportData();
-    const blob = new Blob([JSON.stringify(items, null, 2)], {type: 'application/json'});
-    const url = URL.createObjectURL(blob);
-    const filename = `LiberNote_${new Date().toISOString().replaceAll(':', '-')}.json`;
-    if (globalThis.chrome?.downloads?.download) chrome.downloads.download({url, filename}, () => URL.revokeObjectURL(url));
-    else {
-      const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename; anchor.click(); URL.revokeObjectURL(url);
-    }
-  };
-  const fileHandler = async event => {
-    const selectedFile = event.target.files?.[0];
-    if (!selectedFile) return;
+  const createSet = async () => {
+    if (site === 'all') return;
+    const name = window.prompt('新笔记集名称');
+    if (!name) return;
     try {
-      await NotesStorage.importData(JSON.parse(await selectedFile.text()));
+      await NoteSetStore.create(site, name);
+      setSetFilter('all');
       setDataVersion(version => version + 1);
-      setNotice('备份已导入');
-    } catch (error) {
-      setNotice(`导入失败：${error.message}`);
-    } finally {
-      event.target.value = '';
-    }
+    } catch (error) { setNotice(error.message); }
+  };
+  const renameSet = async () => {
+    if (!activeSet) return;
+    const name = window.prompt('重命名笔记集', activeSet.name);
+    if (!name || name.trim() === activeSet.name) return;
+    try {
+      await NoteSetStore.rename(site, activeSet.setId, name);
+      setDataVersion(version => version + 1);
+    } catch (error) { setNotice(error.message); }
+  };
+  const removeSet = async () => {
+    if (!activeSet || activeSet.isDefault) return;
+    const count = activeSet.noteCount ?? 0;
+    const message = count
+      ? `“${activeSet.name}”包含 ${count} 条笔记。确定后将全部移动到默认笔记集，再删除该集。`
+      : `删除空笔记集“${activeSet.name}”？`;
+    if (!window.confirm(message)) return;
+    try {
+      await NoteSetStore.remove(site, activeSet.setId, count ? {moveToSetId: DEFAULT_SET_ID} : {permanent: true});
+      setSetFilter('all');
+      setDataVersion(version => version + 1);
+    } catch (error) { setNotice(error.message); }
   };
 
   return <div className="library-shell">
@@ -379,12 +452,11 @@ function Main() {
       <nav className="site-nav" aria-label="网站">
         {sites.map(hostname => <button type="button" aria-current={site === hostname} key={hostname} onClick={() => setSite(hostname)}>
           <span className="favicon" style={{backgroundImage: `url(https://${hostname}/favicon.ico)`}}><GlobeSimple size={15} /></span>
-          <span>{hostname}</span><small>{siteCounts[hostname]}</small>
+          <span className="site-copy"><span>{hostname}</span><em>{catalog.find(item => item.siteKey === hostname)?.noteSets.find(noteSet => noteSet.active)?.name ?? '默认'}</em></span><small>{siteCounts[hostname]}</small>
         </button>)}
       </nav>
       <div className="sidebar-footer">
-        <button type="button" className="sidebar-utility" onClick={downloadHandle}><DownloadSimple size={18} />导出备份</button>
-        <label className="sidebar-utility"><UploadSimple size={18} />导入备份<input type="file" accept="application/json" onChange={fileHandler} /></label>
+        <button type="button" className="sidebar-utility" onClick={() => setDataDialogOpen(true)}><Database size={18} />导入、导出与存储</button>
         {notice && <p role="status">{notice}</p>}
       </div>
     </aside>
@@ -392,40 +464,49 @@ function Main() {
     <main className="library-main">
       <header className="command-bar">
         <label className="search-field"><MagnifyingGlass size={20} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索全部笔记" aria-label="搜索全部笔记" />{query && <button type="button" aria-label="清空搜索" onClick={() => setQuery('')}><X size={15} /></button>}</label>
+        <button type="button" className="mobile-filter-toggle" aria-label="筛选与网站管理" aria-expanded={mobileFiltersOpen} onClick={() => setMobileFiltersOpen(open => !open)}><Funnel size={20} /></button>
       </header>
-      <div className="filter-bar" aria-label="筛选笔记">
-        <label><GlobeSimple size={17} /><select aria-label="筛选网站" value={site} onChange={event => setSite(event.target.value)}><option value="all">网站</option>{sites.map(hostname => <option key={hostname} value={hostname}>{hostname}</option>)}</select></label>
+      <div className={`filter-bar${mobileFiltersOpen ? ' filter-bar-open' : ''}`} aria-label="筛选笔记">
+        <label><Stack size={17} /><select aria-label="笔记集范围" value={noteSetScope} onChange={event => {setNoteSetScope(event.target.value); setSetFilter('all');}}><option value="active">活动笔记集</option><option value="all">全部笔记集</option></select></label>
+        <label><GlobeSimple size={17} /><select aria-label="筛选网站" value={site} onChange={event => {setSite(event.target.value); setSetFilter('all');}}><option value="all">网站</option>{sites.map(hostname => <option key={hostname} value={hostname}>{hostname}</option>)}</select></label>
+        <label><Stack size={17} /><select aria-label="筛选笔记集" value={setFilter} onChange={event => setSetFilter(event.target.value)}><option value="all">笔记集</option>{availableSets.map(noteSet => <option key={`${noteSet.siteKey ?? site}:${noteSet.setId}`} value={site === 'all' ? `${noteSet.siteKey}\u0000${noteSet.setId}` : noteSet.setId}>{site === 'all' ? `${noteSet.siteKey} · ` : ''}{noteSet.name}</option>)}</select></label>
         <label><FileText size={17} /><select aria-label="筛选类型" value={type} onChange={event => setType(event.target.value)}><option value="all">类型</option><option value="element">元素笔记</option><option value="range">文本笔记</option></select></label>
         <label><Tag size={17} /><select aria-label="筛选标签" value={tag} onChange={event => setTag(event.target.value)}><option value="all">标签</option>{tags.map(tagValue => <option value={tagValue} key={tagValue}>{tagValue}</option>)}</select></label>
         <label><Palette size={17} /><select aria-label="筛选颜色" value={style} onChange={event => setStyle(event.target.value)}><option value="all">颜色</option>{Object.entries(COLORS).map(([name, color]) => <option value={name} key={name}>{color.label}</option>)}</select></label>
         <label><Warning size={17} /><select aria-label="筛选挂载状态" value={mountFilter} onChange={event => setMountFilter(event.target.value)}><option value="all">状态</option><option value="unmounted">未挂载</option></select></label>
         <button type="button" className="clear-filter" onClick={clearFilters}>清除筛选</button>
+        {selectedSiteCatalog && <div className="set-manager" aria-label="当前网站笔记集管理">
+          <select aria-label="切换活动笔记集" value={activeSet?.setId ?? DEFAULT_SET_ID} onChange={async event => {await NoteSetStore.setActive(site, event.target.value); setDataVersion(version => version + 1);}}>{selectedSiteCatalog.noteSets.map(noteSet => <option value={noteSet.setId} key={noteSet.setId}>{noteSet.name} · {noteSet.noteCount} 条</option>)}</select>
+          <button type="button" aria-label="新建笔记集" onClick={createSet}><Plus size={16} /></button>
+          <button type="button" onClick={renameSet}>重命名</button>
+          {!activeSet?.isDefault && <button type="button" onClick={removeSet}>删除</button>}
+        </div>}
         <span className="result-count">{filtered.length} 条</span>
       </div>
 
       <div className="workspace">
         <section className="note-list-pane" aria-label="笔记列表">
-          <div className="list-heading"><h1>{scope === 'favorites' ? '收藏' : '所有笔记'}</h1><span>{grouped.length} 个页面</span></div>
-          {grouped.length ? grouped.map(group => <section className="page-group" key={`${group.hostname}${group.pathname}`}>
-            <header><div><strong>{pageTitle(group.pathname)}</strong><span>{group.hostname}{group.pathname}</span></div><small>{group.notes.length} 条{group.notes.some(isUnmounted) ? ` · ${group.notes.filter(isUnmounted).length} 未挂载` : ''}</small></header>
+          <div className="list-heading"><h1>{scope === 'favorites' ? '收藏' : noteSetScope === 'active' ? '活动笔记集' : '全部笔记集'}</h1><span>{filtered.length} 条笔记</span></div>
+          {grouped.length ? <>{grouped.map(group => <section className="page-group" key={`${group.hostname}:${group.setId}:${group.pathname}`}>
+            <header><div><strong>{pageTitle(group.pathname)}</strong><span>{group.hostname}{group.pathname}{noteSetScope === 'all' ? ` · ${group.setName}` : ''}</span></div><small>{group.notes.length} 条{group.notes.some(isUnmounted) ? ` · ${group.notes.filter(isUnmounted).length} 未挂载` : ''}</small></header>
             {group.notes.map(note => {
               const color = COLORS[note.style] ?? COLORS.default;
               return <button
                 type="button"
                 className="note-row"
-                aria-current={selectedNoteId === note.noteid}
-                key={note.noteid}
-                onClick={() => {setSelectedNoteId(note.noteid); setMobileDetailOpen(true);}}
+                aria-current={selectedNoteKey === noteIdentity(note)}
+                key={noteIdentity(note)}
+                onClick={() => {setSelectedNoteKey(noteIdentity(note)); setMobileDetailOpen(true);}}
               >
                 <span className="note-row-mark">
                   <span className="color-dot" style={{background: color.value}} />
                   {isUnmounted(note) && <Warning size={16} weight="fill" className="mount-warning" aria-label="未能挂载" />}
                 </span>
                 <span className="note-row-copy"><strong>{noteTitle(note)}</strong><small>{noteExcerpt(note)}</small></span>
-                <span className="note-row-meta"><small>{note.type === 'element' ? '元素笔记' : '文本笔记'}</small><time>{formatTime(note)}</time></span>
+                <span className="note-row-meta"><small>{noteSetScope === 'all' ? note.setName : note.type === 'element' ? '元素笔记' : '文本笔记'}</small><time>{formatTime(note)}</time></span>
               </button>;
             })}
-          </section>) : <div className="empty-results"><MagnifyingGlass size={32} weight="duotone" /><h2>{mountFilter === 'unmounted' ? '没有未挂载的笔记' : '没有匹配的笔记'}</h2><p>{mountFilter === 'unmounted' ? '当前筛选条件下没有状态为未挂载的笔记。' : '换一个关键词或清除筛选条件。'}</p><button type="button" onClick={clearFilters}>清除筛选</button></div>}
+          </section>)}{visibleLimit < filtered.length && <button type="button" className="load-more" onClick={() => setVisibleLimit(limit => limit + 100)}>再显示 100 条</button>}</> : <div className="empty-results"><MagnifyingGlass size={32} weight="duotone" /><h2>{mountFilter === 'unmounted' ? '没有未挂载的笔记' : '没有匹配的笔记'}</h2><p>{mountFilter === 'unmounted' ? '当前筛选条件下没有状态为未挂载的笔记。' : '换一个关键词或清除筛选条件。'}</p><button type="button" onClick={clearFilters}>清除筛选</button></div>}
         </section>
         <div className={mobileDetailOpen ? 'detail-pane mobile-detail-open' : 'detail-pane'}>
           <NoteDetail note={selectedNote} onChange={updateNote} onDelete={deleteNote} onCloseMobile={() => setMobileDetailOpen(false)} />
@@ -437,7 +518,9 @@ function Main() {
       <button type="button" aria-current={scope === 'all'} onClick={() => {setScope('all'); setMobileDetailOpen(false);}}><ListBullets size={21} /><span>笔记</span></button>
       <button type="button" aria-current={scope === 'favorites'} onClick={() => {setScope('favorites'); setMobileDetailOpen(false);}}><Star size={21} weight={scope === 'favorites' ? 'fill' : 'regular'} /><span>收藏</span></button>
       <button type="button" aria-current={site !== 'all'} onClick={() => {setSite(site === 'all' ? sites[0] ?? 'all' : 'all'); setMobileDetailOpen(false);}}><GlobeSimple size={21} /><span>网站</span></button>
+      <button type="button" onClick={() => setDataDialogOpen(true)}><Database size={21} /><span>数据</span></button>
     </nav>
+    <DataManagementDialog open={dataDialogOpen} currentSite={site} onClose={() => setDataDialogOpen(false)} onImported={() => setDataVersion(version => version + 1)} />
   </div>;
 }
 
