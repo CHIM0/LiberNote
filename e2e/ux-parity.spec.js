@@ -310,6 +310,54 @@ test('preserves the original two-layer element-selection UX', async () => {
   }
 });
 
+test('keeps the desktop note editor inside the viewport near the bottom-right edge', async () => {
+  const page = await context.newPage();
+  await page.setViewportSize({width: 640, height: 420});
+  await page.goto(baseUrl);
+  await page.locator('main').evaluate(main => {
+    main.insertAdjacentHTML('beforeend', `
+      <article data-testid="edge-editor-target" style="position:fixed;right:4px;bottom:140px;width:120px;height:48px;padding:8px;background:#eef2ff;border:1px solid #9aa7df">
+        Edge editor target
+      </article>
+    `);
+  });
+  await expect(page.locator('#libernote-interact-layer .libernote-editor')).toBeAttached();
+
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+  await expect(page.getByRole('button', {name: '切换元素选择'})).toHaveAttribute('aria-pressed', 'true');
+  const target = page.locator('[data-testid="edge-editor-target"]');
+  await target.hover({force: true});
+  const editor = page.locator('#libernote-interact-layer .libernote-editor-buttons');
+  await expect(editor).toHaveCount(1);
+  await editor.getByRole('button', {name: '创建笔记'}).click();
+  await editor.getByRole('button', {name: '编辑笔记'}).click();
+  const textArea = editor.locator('.text-area-container');
+  await expect(textArea).toBeAttached();
+
+  const bounds = await page.evaluate(() => {
+    const panelElement = document.querySelector('.libernote-editor-buttons');
+    const editorElement = document.querySelector('.text-area-container');
+    const panel = panelElement.getBoundingClientRect();
+    const editor = editorElement.getBoundingClientRect();
+    return {
+      left: Math.min(panel.left, editor.left),
+      top: Math.min(panel.top, editor.top),
+      right: Math.max(panel.right, editor.right),
+      bottom: Math.max(panel.bottom, editor.bottom),
+      panelRect: {left: panel.left, right: panel.right, top: panel.top, bottom: panel.bottom, width: panel.width, height: panel.height},
+      editorRect: {left: editor.left, right: editor.right, top: editor.top, bottom: editor.bottom, width: editor.width, height: editor.height},
+      classes: panelElement.className,
+      viewport: {width: innerWidth, height: innerHeight},
+    };
+  });
+  expect(bounds.left).toBeGreaterThanOrEqual(8);
+  expect(bounds.top).toBeGreaterThanOrEqual(8);
+  expect(bounds.right).toBeLessThanOrEqual(bounds.viewport.width - 8);
+  expect(bounds.bottom).toBeLessThanOrEqual(bounds.viewport.height - 8);
+});
+
 test('creates and switches site-scoped note sets from the page toolbar', async () => {
   const serviceWorker = context.serviceWorkers()[0];
   await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
@@ -2032,6 +2080,41 @@ test('creates and focuses a colored element note by dragging the touch palette',
   await expect(interactLayer.locator('.libernote-touch-color-dragging')).toBeVisible();
   await expect(interactLayer.locator('.libernote-editor-buttons')).toHaveCount(0);
 
+  // 离开所有可选元素后，液滴仍应跟随手指完成拉断，而不是冻结在旧目标上。
+  const blankPoint = {x: 360, y: 420};
+  await page.evaluate(point => {
+    document.querySelector('main').style.pointerEvents = 'none';
+    window.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 17,
+      pointerType: 'touch',
+      isPrimary: true,
+      buttons: 1,
+      clientX: point.x,
+      clientY: point.y,
+    }));
+  }, blankPoint);
+  await expect.poll(async () => Number(await selectionRect.locator('.selected-rect-goo-droplet').getAttribute('cx')))
+    .toBe(blankPoint.x);
+  await expect(selectionRect).toHaveClass(/selected-rect-relaxing/);
+
+  await page.evaluate(point => {
+    document.querySelector('main').style.pointerEvents = '';
+    window.dispatchEvent(new PointerEvent('pointermove', {
+      bubbles: true,
+      cancelable: true,
+      pointerId: 17,
+      pointerType: 'touch',
+      isPrimary: true,
+      buttons: 1,
+      clientX: point.x,
+      clientY: point.y,
+    }));
+  }, targetPoint);
+  await expect.poll(async () => Number(await selectionRect.locator('.selected-rect-goo-droplet').getAttribute('cx')))
+    .toBe(targetPoint.x);
+
   await page.evaluate(point => {
     window.dispatchEvent(new PointerEvent('pointerup', {
       bubbles: true,
@@ -2519,6 +2602,9 @@ test('keeps native long-press text selection independent from element preselecti
   const touchTextPreselection = page.locator('#libernote-paint-layer .selected-rect');
   await expect(touchTextPreselection).toHaveCount(1);
   await expect(touchTextPreselection).toHaveAttribute('opacity', '1');
+  await expect(touchTextPreselection).not.toHaveClass(/selected-rect-relaxing/);
+  await expect(touchTextPreselection.locator('.selected-rect-goo-droplet')).toHaveAttribute('r', '0');
+  await expect(touchTextPreselection.locator('.selected-rect-goo-droplet')).toHaveAttribute('opacity', '0');
   const initialPreselectionWidth = Number(await touchTextPreselection.getAttribute('width'));
 
   await page.locator('#copy').evaluate(element => {
@@ -2808,6 +2894,191 @@ test('refreshes ::after local position after layout changes', async () => {
     offsetLeft: element.offsetLeft,
   }));
   expect(Math.abs(after.left - after.offsetLeft)).toBeLessThanOrEqual(0.6);
+});
+
+test('renders SVG element markers inside the owning SVG without changing original graphics', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  await page.locator('main').evaluate(main => {
+    main.insertAdjacentHTML('beforeend', `
+      <svg data-testid="svg-root-target" viewBox="0 0 240 100" width="240" height="100" style="display:block;margin-top:24px;overflow:visible">
+        <rect data-testid="svg-rect-target" x="20" y="12" width="200" height="76" fill="rgb(238,242,255)"></rect>
+        <path data-testid="svg-path-target" d="M225 12 H238 V88 H225 Z" fill="rgb(230,230,230)" stroke="rgb(50,60,80)" stroke-width="3"></path>
+      </svg>
+    `);
+  });
+
+  const toggleSelector = async () => {
+    await page.keyboard.down('e');
+    await page.waitForTimeout(400);
+    await page.keyboard.up('e');
+    await page.waitForTimeout(200);
+  };
+  await toggleSelector();
+  await page.locator('[data-testid="svg-root-target"]').hover({position: {x: 5, y: 5}});
+  await page.getByRole('button', {name: '创建笔记'}).click();
+  await toggleSelector();
+  await toggleSelector();
+  await page.locator('[data-testid="svg-rect-target"]').hover({position: {x: 100, y: 40}});
+  await page.getByRole('button', {name: '创建笔记'}).click();
+  await page.getByRole('button', {name: '编辑笔记'}).click();
+  const svgCommentEditor = page.getByRole('textbox', {name: '笔记内容'});
+  await svgCommentEditor.fill('SVG comment accent');
+  await svgCommentEditor.press('Control+Enter');
+  await toggleSelector();
+  await toggleSelector();
+  await page.locator('[data-testid="svg-path-target"]').hover({position: {x: 5, y: 40}});
+  await page.getByRole('button', {name: '创建笔记'}).click();
+
+  const svg = page.locator('[data-testid="svg-root-target"]');
+  await expect.poll(() => svg.locator('[data-libernote-marker="true"]').count()).toBe(3);
+
+  const result = await page.evaluate(() => {
+    const svg = document.querySelector('[data-testid="svg-root-target"]');
+    const originalChildren = [...svg.children]
+      .filter(element => element.getAttribute('data-libernote-marker') !== 'true')
+      .map(element => element.outerHTML);
+    const targets = ['svg-root-target', 'svg-rect-target', 'svg-path-target'].map(testId => {
+      const box = document.querySelector(`[data-testid="${testId}"]`).getBoundingClientRect();
+      return {x: box.x, y: box.y, width: box.width, height: box.height};
+    });
+    const markers = [...svg.querySelectorAll('[data-libernote-marker="true"]')].map(group => {
+      const frame = group.querySelector('rect');
+      const accent = group.querySelector('[data-comment-accent="true"]');
+      const frameBox = frame.getBoundingClientRect();
+      return {
+        noteid: group.getAttribute('data-libernote-noteid'),
+        fill: frame.getAttribute('fill'),
+        stroke: frame.getAttribute('stroke'),
+        strokeOpacity: frame.getAttribute('stroke-opacity'),
+        strokeWidth: frame.getAttribute('stroke-width'),
+        rx: frame.getAttribute('rx'),
+        frameBox: {x: frameBox.x, y: frameBox.y, width: frameBox.width, height: frameBox.height},
+        accent: accent ? {
+          stroke: accent.getAttribute('stroke'),
+          strokeWidth: accent.getAttribute('stroke-width'),
+          strokeLinecap: accent.getAttribute('stroke-linecap'),
+          box: (() => {
+            const box = accent.getBoundingClientRect();
+            return {x: box.x, y: box.y, width: box.width, height: box.height};
+          })(),
+        } : null,
+        parent: group.parentElement === svg,
+        pointerEvents: group.getAttribute('pointer-events'),
+      };
+    });
+    return {
+      originalChildren,
+      currentChildren: [...svg.children]
+        .filter(element => element.getAttribute('data-libernote-marker') !== 'true')
+        .map(element => element.outerHTML),
+      viewBox: svg.getAttribute('viewBox'),
+      width: svg.getAttribute('width'),
+      height: svg.getAttribute('height'),
+      targets,
+      markers,
+    };
+  });
+
+  expect(result.currentChildren).toEqual(result.originalChildren);
+  expect(result).toMatchObject({viewBox: '0 0 240 100', width: '240', height: '100'});
+  const sortedTargets = [...result.targets].sort((left, right) => right.width - left.width);
+  const sortedMarkers = [...result.markers].sort((left, right) => right.frameBox.width - left.frameBox.width);
+  for (const [index, marker] of sortedMarkers.entries()) {
+    const target = sortedTargets[index];
+    expect(marker.parent).toBe(true);
+    expect(marker.pointerEvents).toBe('none');
+    expect(marker.fill).toMatch(/^rgba?\(/);
+    expect(marker.stroke).toMatch(/^rgb\(/);
+    expect(marker.strokeOpacity).toBe('0.28');
+    expect(marker.strokeWidth).toBe('1');
+    expect(marker.rx).toBe('10');
+    expect(Math.abs(marker.frameBox.x - target.x)).toBeLessThanOrEqual(2);
+    expect(Math.abs(marker.frameBox.y - target.y)).toBeLessThanOrEqual(2);
+    expect(Math.abs(marker.frameBox.width - target.width)).toBeLessThanOrEqual(2);
+    expect(Math.abs(marker.frameBox.height - target.height)).toBeLessThanOrEqual(2);
+  }
+  const accentedMarkers = sortedMarkers.filter(marker => marker.accent);
+  expect(accentedMarkers).toHaveLength(1);
+  const accentedMarker = accentedMarkers[0];
+  expect(accentedMarker.accent).toMatchObject({
+    stroke: accentedMarker.stroke,
+    strokeWidth: '3',
+    strokeLinecap: 'round',
+  });
+  expect(accentedMarker.accent.box.x).toBeGreaterThan(accentedMarker.frameBox.x + accentedMarker.frameBox.width / 2);
+  expect(accentedMarker.accent.box.x + accentedMarker.accent.box.width).toBeLessThan(accentedMarker.frameBox.x + accentedMarker.frameBox.width);
+  expect(Math.abs(accentedMarker.accent.box.y - (accentedMarker.frameBox.y + 1.5))).toBeLessThanOrEqual(1);
+
+  await page.locator('[data-testid="svg-path-target"]').hover({position: {x: 5, y: 40}});
+  await page.getByRole('button', {name: '删除笔记'}).click();
+  await expect.poll(() => svg.locator('[data-libernote-marker="true"]').count()).toBe(2);
+});
+
+test('keeps SVG marker geometry at the same CSS-pixel scale as the ::after marker', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+  await page.locator('main').evaluate(main => {
+    main.insertAdjacentHTML('beforeend', `
+      <svg data-testid="scaled-svg-target" viewBox="0 0 120 120" width="240" height="240" style="display:block;margin-top:24px">
+        <style>rect { rx: 50% !important; stroke-width: 8px !important; }</style>
+        <path data-testid="scaled-svg-path" d="M20 20 H100 V100 H20 Z" fill="rgb(97,218,251)" />
+      </svg>
+    `);
+  });
+
+  await page.keyboard.down('e');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('e');
+  await page.locator('[data-testid="scaled-svg-path"]').hover({position: {x: 80, y: 80}});
+  await page.getByRole('button', {name: '创建笔记'}).click();
+  await page.getByRole('button', {name: '编辑笔记'}).click();
+  const scaledCommentEditor = page.getByRole('textbox', {name: '笔记内容'});
+  await scaledCommentEditor.fill('Scaled SVG comment accent');
+  await scaledCommentEditor.press('Control+Enter');
+
+  const marker = page.locator('[data-testid="scaled-svg-target"] [data-libernote-marker="true"] rect');
+  const accent = page.locator('[data-testid="scaled-svg-target"] [data-libernote-marker="true"] [data-comment-accent="true"]');
+  await expect(marker).toHaveCount(1);
+  await expect(accent).toHaveCount(1);
+  const geometry = await marker.evaluate((frame, accentSelector) => {
+    const svg = frame.ownerSVGElement;
+    const accent = svg.querySelector(accentSelector);
+    const matrix = svg.getScreenCTM();
+    const scaleX = Math.hypot(matrix.a, matrix.b);
+    const scaleY = Math.hypot(matrix.c, matrix.d);
+    const computed = getComputedStyle(frame);
+    return {
+      x: frame.getAttribute('x'),
+      y: frame.getAttribute('y'),
+      width: frame.getAttribute('width'),
+      height: frame.getAttribute('height'),
+      rx: frame.getAttribute('rx'),
+      ry: frame.getAttribute('ry'),
+      strokeWidth: frame.getAttribute('stroke-width'),
+      computedRx: computed.getPropertyValue('rx'),
+      computedStrokeWidth: computed.getPropertyValue('stroke-width'),
+      accentStrokeWidth: accent.getAttribute('stroke-width'),
+      accentY: Number(accent.getAttribute('y1')),
+      frameY: Number(frame.getAttribute('y')),
+      scaleX,
+      scaleY,
+    };
+  }, '[data-libernote-marker="true"] [data-comment-accent="true"]');
+
+  expect(geometry.scaleX).toBeGreaterThan(1.9);
+  expect(geometry.scaleY).toBeGreaterThan(1.9);
+  expect(Number(geometry.rx) * geometry.scaleX).toBeCloseTo(10, 1);
+  expect(Number(geometry.ry) * geometry.scaleY).toBeCloseTo(10, 1);
+  expect(Number(geometry.strokeWidth) * Math.sqrt(geometry.scaleX * geometry.scaleY)).toBeCloseTo(1, 1);
+  expect(Number(geometry.accentStrokeWidth) * Math.sqrt(geometry.scaleX * geometry.scaleY)).toBeCloseTo(3, 1);
+  expect((geometry.accentY - geometry.frameY) * geometry.scaleY).toBeCloseTo(1.5, 1);
+  expect(geometry.computedRx).not.toContain('%');
+  expect(geometry.computedStrokeWidth).toBe(`${geometry.strokeWidth}px`);
 });
 
 test('preserves native DOM interaction inside the notebook snapshot', async () => {

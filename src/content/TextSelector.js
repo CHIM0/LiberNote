@@ -108,8 +108,9 @@ function TextSelector(props){
                 opacity={1}
                 element={touchRange}
                 translate={{x:0,y:0}}
-                pointPosition={{x:0,y:0}}
+                pointPosition={null}
                 showCursorGlow={false}
+                enablePointerLiquid={false}
             />
             <TextRects rects={rects}/>
         </>

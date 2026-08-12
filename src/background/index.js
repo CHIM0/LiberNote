@@ -14,6 +14,7 @@ import {
 import {agentService, connectAgentBridge} from './agentBridge';
 
 connectAgentBridge();
+chrome.action.onClicked.addListener(() => createpage('main.html'));
 backgroundClient.listen('agent-action', async(message, sendResponse) => {
     try{
         const result = await agentService.dispatch(message.params.method, message.params.params);

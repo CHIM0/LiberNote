@@ -1,6 +1,6 @@
-import React,{useEffect, useState, useRef} from 'react';
+import React,{useEffect, useLayoutEffect, useState, useRef} from 'react';
 import {flushSync} from 'react-dom';
-import {CaretDown, CaretUp, ListBullets, NotePencil, PencilSimple, Power, Trash} from '@phosphor-icons/react';
+import {CaretDown, CaretUp, Notebook, NotePencil, PencilSimple, Power, Trash} from '@phosphor-icons/react';
 import eventBus from './eventBus';
 import "./editor-style.scss";
 import SwitchButton from './switchButton';
@@ -15,6 +15,14 @@ import TouchColorPalette from './TouchColorPalette';
 import DesktopNoteNavigator from './DesktopNoteNavigator';
 import NoteSetPopover from './NoteSetPopover';
 import {isTouchInput, MARK_COLORS} from './touch';
+
+const EDITOR_VIEWPORT_PADDING = 8;
+
+function clamp(value, min, max){
+    if(max < min) return min;
+    return Math.min(Math.max(value, min), max);
+}
+
     // 创建文本选择框
 function Editor({rects}) {
     const [touchMode, setTouchMode] = useState(() => isTouchInput());
@@ -40,6 +48,8 @@ function Editor({rects}) {
     const [noteRailExpanded, setNoteRailExpanded] = useState(false);
     const [focusNoteId, setFocusNoteId] = useState(null);
     const [touchEditRequest, setTouchEditRequest] = useState(null);
+    const [editorPlacement, setEditorPlacement] = useState('below');
+    const [editorPosition, setEditorPosition] = useState(null);
     const [noteSets, setNoteSets] = useState([]);
     const [activeNoteSet, setActiveNoteSet] = useState(null);
     const [agentNoteRevision, setAgentNoteRevision] = useState(0);
@@ -276,6 +286,65 @@ function Editor({rects}) {
     useEffect(()=>{
         if(!touchMode && curComment)setIsTextEditorOpen(true);
     }, [curComment, touchMode])
+    useLayoutEffect(() => {
+        if(touchMode || !curSelectedElement) {
+            setEditorPosition(null);
+            setEditorPlacement('below');
+            return undefined;
+        }
+
+        const repositionEditor = () => {
+            const panel = editorButtons.current;
+            const targetRect = curSelectedElement.getBoundingClientRect?.();
+            if(!panel || !targetRect) return;
+
+            const panelRect = panel.getBoundingClientRect();
+            const textAreaRect = panel.querySelector('.text-area-container')?.getBoundingClientRect() ?? null;
+            const textAreaHeight = textAreaRect?.height ?? 0;
+            const contentHeight = panelRect.height + textAreaHeight;
+            const belowTop = targetRect.bottom - 3;
+            const aboveTop = targetRect.top - panelRect.height + 3;
+            const canFitBelow = belowTop + contentHeight <= window.innerHeight - EDITOR_VIEWPORT_PADDING;
+            const canFitAbove = aboveTop - textAreaHeight >= EDITOR_VIEWPORT_PADDING;
+            const spaceAbove = targetRect.top - EDITOR_VIEWPORT_PADDING;
+            const spaceBelow = window.innerHeight - EDITOR_VIEWPORT_PADDING - targetRect.bottom;
+            const nextPlacement = canFitBelow
+                ? 'below'
+                : (canFitAbove || spaceAbove >= spaceBelow ? 'above' : 'below');
+            const top = nextPlacement === 'above'
+                ? Math.max(aboveTop, EDITOR_VIEWPORT_PADDING + textAreaHeight)
+                : Math.min(belowTop, window.innerHeight - EDITOR_VIEWPORT_PADDING - contentHeight);
+
+            const textLeftOffset = textAreaRect
+                ? textAreaRect.left - panelRect.left
+                : 0;
+            const textRightOffset = textAreaRect
+                ? textAreaRect.right - panelRect.left
+                : panelRect.width;
+            const left = clamp(
+                targetRect.right - (isSticked ? 230 : 50),
+                EDITOR_VIEWPORT_PADDING - Math.min(0, textLeftOffset),
+                window.innerWidth - EDITOR_VIEWPORT_PADDING - Math.max(panelRect.width, textRightOffset),
+            );
+
+            setEditorPlacement(previous => previous === nextPlacement ? previous : nextPlacement);
+            setEditorPosition(previous => (
+                previous
+                && Math.abs(previous.left - left) < 0.5
+                && Math.abs(previous.top - top) < 0.5
+                    ? previous
+                    : {left, top}
+            ));
+        };
+
+        repositionEditor();
+        window.addEventListener('resize', repositionEditor);
+        window.addEventListener('scroll', repositionEditor, true);
+        return () => {
+            window.removeEventListener('resize', repositionEditor);
+            window.removeEventListener('scroll', repositionEditor, true);
+        };
+    }, [curSelectedElement, editorPlacement, isSticked, isTextEditorOpen, touchMode]);
     useEffect(()=>{
         let cancelled = false;
         const siteKey = window.location.hostname;
@@ -526,9 +595,9 @@ function Editor({rects}) {
         {/* 悬浮按钮 */}
         {
             !touchMode && curSelectedElement?
-            <div ref={editorButtons} className="libernote-editor-buttons" style={{
-                    left:isSticked?curSelectedElement.getBoundingClientRect().left+curSelectedElement.getBoundingClientRect().width - 230:curSelectedElement.getBoundingClientRect().left+curSelectedElement.getBoundingClientRect().width - 50,
-                    top:curSelectedElement.getBoundingClientRect().top+curSelectedElement.getBoundingClientRect().height-3,
+            <div ref={editorButtons} className={`libernote-editor-buttons libernote-editor-buttons-${editorPlacement}`} style={{
+                    left:editorPosition?.left ?? (isSticked?curSelectedElement.getBoundingClientRect().left+curSelectedElement.getBoundingClientRect().width - 230:curSelectedElement.getBoundingClientRect().left+curSelectedElement.getBoundingClientRect().width - 50),
+                    top:editorPosition?.top ?? curSelectedElement.getBoundingClientRect().top+curSelectedElement.getBoundingClientRect().height-3,
             }} onMouseOver={stopPropagation} onMouseMove={stopPropagation}>
                     <>
                         {isTextEditorOpen?
@@ -623,7 +692,7 @@ function Editor({rects}) {
                     <Power size={19} />
                 </SwitchButton>
                 <Button handler={openMainpage} ariaLabel="打开笔记列表">
-                    <ListBullets size={19} />
+                    <Notebook size={19} />
                 </Button>
                 <Button
                     handler={openMainpage}

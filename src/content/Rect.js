@@ -144,7 +144,15 @@ function isDark(element){
 // opacity: 图形透明度
 // className: 图形类名，此处用来控制图形动画
 // element： 需要包裹的元素
-function Rect({element,className,opacity,translate, pointPosition, showCursorGlow = true}) {
+function Rect({
+    element,
+    className,
+    opacity,
+    translate,
+    pointPosition,
+    showCursorGlow = true,
+    enablePointerLiquid = true,
+}) {
     if(element == null) return;
     const staticWithElement = useMemo(()=>{
         let shape = element.getBoundingClientRect();
@@ -165,7 +173,7 @@ function Rect({element,className,opacity,translate, pointPosition, showCursorGlo
     const currentMorphPathRef = useRef('');
     const restPathRef = useRef('');
     const restPathShapeRef = useRef(null);
-    const lastDropletRef = useRef({r: 0, detached: false, detachedFrames: 0, separationSpeed: 0});
+    const lastDropletRef = useRef({r: 0, detached: false, separationSpeed: 0});
     const dropletOpacityRef = useRef(0);
     const pointerRef = useRef({x: 0, y: 0});
     const pointerSpeedRef = useRef(0);
@@ -210,20 +218,37 @@ function Rect({element,className,opacity,translate, pointPosition, showCursorGlo
     const pointerX = Number.isFinite(pointPosition?.x) ? pointPosition.x : baseShape.left + baseShape.width / 2;
     const pointerY = Number.isFinite(pointPosition?.y) ? pointPosition.y : baseShape.top + baseShape.height / 2;
     // 指针速度感知：EMA 平滑瞬时速度，用于快速移动时抑制瞬态液滴/液颈
-    const speedNow = performance.now();
-    const speedDt = lastPointerTimeRef.current > 0 ? speedNow - lastPointerTimeRef.current : 0;
-    const speedDist = Math.hypot(pointerX - lastPointerPosRef.current.x, pointerY - lastPointerPosRef.current.y);
-    let instSpeed = speedDt > 0 && speedDt <= 120 ? speedDist / speedDt : 0;
-    // 单次指针更新跨越较大距离（瞬移/快速甩动）直接视为高速，
-    // 避免“停顿后瞬移”因 dt 过长被误判为静止
-    if(speedDist > 36) instSpeed = Math.max(instSpeed, 4);
-    pointerSpeedRef.current = pointerSpeedRef.current * 0.7 + instSpeed * 0.3;
-    lastPointerPosRef.current = {x: pointerX, y: pointerY};
-    lastPointerTimeRef.current = speedNow;
-    const pointerSpeed = pointerSpeedRef.current;
+    let pointerSpeed = 0;
+    if(enablePointerLiquid){
+        const speedNow = performance.now();
+        const speedDt = lastPointerTimeRef.current > 0 ? speedNow - lastPointerTimeRef.current : 0;
+        const speedDist = Math.hypot(pointerX - lastPointerPosRef.current.x, pointerY - lastPointerPosRef.current.y);
+        let instSpeed = speedDt > 0 && speedDt <= 120 ? speedDist / speedDt : 0;
+        // 单次指针更新跨越较大距离（瞬移/快速甩动）直接视为高速，
+        // 避免“停顿后瞬移”因 dt 过长被误判为静止
+        if(speedDist > 36) instSpeed = Math.max(instSpeed, 4);
+        pointerSpeedRef.current = pointerSpeedRef.current * 0.7 + instSpeed * 0.3;
+        lastPointerPosRef.current = {x: pointerX, y: pointerY};
+        lastPointerTimeRef.current = speedNow;
+        pointerSpeed = pointerSpeedRef.current;
+    }
     // 液体物理模型：与 ElementSelector 的取消判定共用同一模块，
     // 保证“液滴分离”的时机在渲染和交互侧完全一致。
-    const metrics = computeLiquidMetrics(baseShape, {x: pointerX, y: pointerY});
+    const pointerMetrics = computeLiquidMetrics(baseShape, {x: pointerX, y: pointerY});
+    // 文本长按选择只有不断变化的 Range，没有代表液体拉力的真实指针坐标。
+    // 此时保持静止液面，避免把占位坐标误判为选框外的分离液滴。
+    const metrics = enablePointerLiquid
+        ? pointerMetrics
+        : {
+            ...pointerMetrics,
+            stretch: -Math.max(pointerMetrics.bulgeZone, 4),
+            pull: 0,
+            bulge: 0,
+            neckRadius: 0,
+            neckOffset: 0,
+            dropletRadius: 0,
+            relaxing: false,
+        };
     const {
         shortSide,
         fullDropletRadius,
@@ -321,11 +346,10 @@ function Rect({element,className,opacity,translate, pointPosition, showCursorGlo
             1,
         );
         // 分离后的液滴在切换 morph 期间保留在指针处（保持分离时的大小）；
-        // 仅慢速分离（分离瞬间速度低于阈值且持续 ≥2 帧）才携带，
+        // 仅慢速分离（分离瞬间速度低于阈值）才携带，
         // 快速扫过/瞬移不生成，避免“凭空弹出小液滴”。
         // 若 morph 被打断再切换（已有携带液滴），沿用现有值保证连续。
         if(!carriedDroplet && lastDropletRef.current.detached
-            && lastDropletRef.current.detachedFrames >= 2
             && lastDropletRef.current.separationSpeed < 0.9){
             setCarriedDroplet({r: lastDropletRef.current.r});
             setCarriedFading(false);
@@ -533,12 +557,11 @@ function Rect({element,className,opacity,translate, pointPosition, showCursorGlo
                 lastDropletRef.current = {
                     r: dropletRadius,
                     detached: true,
-                    detachedFrames: prevDroplet.detached ? prevDroplet.detachedFrames + 1 : 1,
                     // 记录进入分离状态那一刻的指针速度，用于“仅慢速分离才携带”
                     separationSpeed: prevDroplet.detached ? prevDroplet.separationSpeed : pointerSpeedRef.current,
                 };
             }else{
-                lastDropletRef.current = {r: dropletRadius, detached: false, detachedFrames: 0, separationSpeed: 0};
+                lastDropletRef.current = {r: dropletRadius, detached: false, separationSpeed: 0};
             }
         }
         // 指针停止后衰减速度 EMA：避免快速移动的抑制一直卡在高位

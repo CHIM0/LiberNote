@@ -13,7 +13,44 @@ import {
     resolveRangeLocalRects,
     unionLocalRects,
 } from './sticker/positioning';
+import {LIBERNOTE_MARKER_ATTRIBUTE} from '../domain/annotationMarker';
 import "./Animation.scss"
+
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+// Keep the in-SVG marker identical to the element marker rendered by ::after content.
+const ELEMENT_MARKER_STROKE_OPACITY = '0.28';
+const ELEMENT_MARKER_STROKE_WIDTH_PX = 1;
+const ELEMENT_MARKER_RADIUS_PX = 10;
+const COMMENT_ACCENT_STROKE_WIDTH_PX = 3;
+const COMMENT_ACCENT_Y_PX = 1.5;
+
+function getCommentAccentLayout(width){
+    if(!Number.isFinite(width)) return null;
+    const inset = Math.min(30, Math.max(6, width*0.085));
+    const availableWidth = width-(inset*2);
+    if(availableWidth < 6) return null;
+    return {
+        inset,
+        width:Math.min(48, Math.max(10, width*0.13), availableWidth),
+    };
+}
+
+function getSvgMarkerMetrics(svg){
+    const matrix = svg.getScreenCTM?.();
+    const scaleX = matrix ? Math.hypot(matrix.a, matrix.b) : 1;
+    const scaleY = matrix ? Math.hypot(matrix.c, matrix.d) : 1;
+    const safeScaleX = Number.isFinite(scaleX) && scaleX > 0 ? scaleX : 1;
+    const safeScaleY = Number.isFinite(scaleY) && scaleY > 0 ? scaleY : 1;
+    return {
+        scaleX:safeScaleX,
+        scaleY:safeScaleY,
+        radiusX: ELEMENT_MARKER_RADIUS_PX / safeScaleX,
+        radiusY: ELEMENT_MARKER_RADIUS_PX / safeScaleY,
+        strokeWidth: ELEMENT_MARKER_STROKE_WIDTH_PX / Math.sqrt(safeScaleX * safeScaleY),
+        accentStrokeWidth: COMMENT_ACCENT_STROKE_WIDTH_PX / Math.sqrt(safeScaleX * safeScaleY),
+    };
+}
+
 class Sticker {
     savecallback = ()=>{};
     constructor(callback, {
@@ -39,6 +76,7 @@ class Sticker {
         this.noteSetRef = noteSetRef;
         this.disposed = false;
         this.layoutCache = new Map();
+        this.svgMarkers = new Map();
         this.fallbackWarnings = new Set();
         this.layoutRefreshTimer = null;
         this.layoutRefreshRaf = null;
@@ -92,6 +130,8 @@ class Sticker {
         this.elementResizeWatches.clear();
         this.elementNotes.clear();
         this.rangeNotes.clear();
+        for(const marker of this.svgMarkers.values()) marker.group?.remove();
+        this.svgMarkers.clear();
         this.mountStates.clear();
         this.cssSelectors = {};
         this.layoutCache.clear();
@@ -401,6 +441,9 @@ class Sticker {
             if(!entry || (!entry.elementObj && (!entry.textObj || entry.textObj.length === 0))) return;
             try{
                 const svgContent = this.createComplexSvg(element);
+                if(this.isSvgElement(element)){
+                    this.updateSvgMarker(element, entry.elementObj);
+                }
                 const previous = this.layoutCache.get(cssSelector);
                 if(!svgContent.bounds && previous) return;
                 if(!previous || previous.svg !== svgContent.svg || !this.boundsEqual(previous.bounds, svgContent.bounds)){
@@ -424,6 +467,7 @@ class Sticker {
         )) ?? getCssSelector(element);
         const entry = this.cssSelectors[cssSelector];
         if(!entry || entry.elementObj?.noteid !== noteid) return;
+        this.removeSvgMarker(noteid, element);
         entry.elementObj = null;
         const style = document.getElementById(cssSelector);
         if(style) style.innerHTML = '';
@@ -558,6 +602,15 @@ class Sticker {
     }
 
     async setStyleInner(styleElement, element, svgContent){
+        if(this.isSvgElement(element)){
+            styleElement.innerHTML = '';
+            this.updateSvgMarker(element, this.cssSelectors[getCssSelector(element)]?.elementObj);
+            this.layoutCache.set(getCssSelector(element), {
+                svg: svgContent?.svg ?? '',
+                bounds: svgContent?.bounds ?? null,
+            });
+            return true;
+        }
         if(svgContent?.bounds){
             let cssSelector = getCssSelector(element);
             styleElement.innerHTML = `
@@ -589,6 +642,150 @@ class Sticker {
             this.animateSticker(element);
         }
         return applied;
+    }
+
+    isSvgElement(element){
+        return element?.namespaceURI === SVG_NAMESPACE;
+    }
+
+    getContainingSvg(element){
+        if(!this.isSvgElement(element)) return null;
+        if(element.localName?.toLowerCase() === 'svg') return element;
+        return element.ownerSVGElement ?? element.closest?.('svg') ?? null;
+    }
+
+    removeSvgMarker(noteid, element = null){
+        const marker = this.svgMarkers.get(noteid);
+        if(marker && (!element || marker.element === element)){
+            marker.group?.remove();
+            this.svgMarkers.delete(noteid);
+        }
+        if(element){
+            for(const [key, entry] of this.svgMarkers){
+                if(entry.element === element){
+                    entry.group?.remove();
+                    this.svgMarkers.delete(key);
+                }
+            }
+        }
+    }
+
+    svgViewportRect(element, svg){
+        const rect = element.getBoundingClientRect();
+        if(!rect || rect.width <= 0 || rect.height <= 0) return null;
+        const screenMatrix = svg.getScreenCTM?.();
+        if(!screenMatrix) return null;
+        let inverse;
+        try{
+            inverse = screenMatrix.inverse();
+        }catch(_error){
+            return null;
+        }
+        const transformPoint = (x, y) => {
+            const Point = svg.ownerDocument.defaultView?.DOMPoint ?? globalThis.DOMPoint;
+            if(typeof Point === 'function') return new Point(x, y).matrixTransform(inverse);
+            return {
+                x: inverse.a * x + inverse.c * y + inverse.e,
+                y: inverse.b * x + inverse.d * y + inverse.f,
+            };
+        };
+        const points = [
+            transformPoint(rect.left, rect.top),
+            transformPoint(rect.right, rect.top),
+            transformPoint(rect.left, rect.bottom),
+            transformPoint(rect.right, rect.bottom),
+        ];
+        const left = Math.min(...points.map(point => point.x));
+        const top = Math.min(...points.map(point => point.y));
+        const right = Math.max(...points.map(point => point.x));
+        const bottom = Math.max(...points.map(point => point.y));
+        if(![left, top, right, bottom].every(Number.isFinite)) return null;
+        return {left, top, width:right-left, height:bottom-top};
+    }
+
+    updateSvgMarker(element, elementObj){
+        const noteid = elementObj?.noteid;
+        if(!noteid || !this.isSvgElement(element) || !element.isConnected){
+            if(noteid) this.removeSvgMarker(noteid, element);
+            else {
+                for(const [key, marker] of this.svgMarkers){
+                    if(marker.element === element){
+                        marker.group?.remove();
+                        this.svgMarkers.delete(key);
+                    }
+                }
+            }
+            return;
+        }
+        const svg = this.getContainingSvg(element);
+        const localRect = svg ? this.svgViewportRect(element, svg) : null;
+        if(!svg || !localRect){
+            this.removeSvgMarker(noteid, element);
+            return;
+        }
+        let marker = this.svgMarkers.get(noteid);
+        if(marker?.element !== element || marker?.svg !== svg || !marker.group?.isConnected){
+            if(marker) marker.group?.remove();
+            const group = svg.ownerDocument.createElementNS(SVG_NAMESPACE, 'g');
+            group.setAttribute(LIBERNOTE_MARKER_ATTRIBUTE, 'true');
+            group.setAttribute('data-libernote-noteid', noteid);
+            group.setAttribute('aria-hidden', 'true');
+            group.setAttribute('pointer-events', 'none');
+            group.style.cssText = 'display:inline !important;opacity:1 !important;visibility:visible !important;pointer-events:none !important;';
+            const frame = svg.ownerDocument.createElementNS(SVG_NAMESPACE, 'rect');
+            frame.setAttribute('pointer-events', 'none');
+            frame.style.cssText = 'display:inline !important;visibility:visible !important;opacity:1 !important;pointer-events:none !important;';
+            group.appendChild(frame);
+            svg.appendChild(group);
+            marker = {element, svg, group, frame};
+            this.svgMarkers.set(noteid, marker);
+        }
+        const {scaleX, scaleY, radiusX, radiusY, strokeWidth, accentStrokeWidth} = getSvgMarkerMetrics(svg);
+        marker.frame.setAttribute('x', String(localRect.left));
+        marker.frame.setAttribute('y', String(localRect.top));
+        marker.frame.setAttribute('width', String(localRect.width));
+        marker.frame.setAttribute('height', String(localRect.height));
+        marker.frame.setAttribute('rx', String(radiusX));
+        marker.frame.setAttribute('ry', String(radiusY));
+        marker.frame.setAttribute('fill', getStyle(elementObj.stylename));
+        marker.frame.setAttribute('stroke', getSolidStyle(elementObj.stylename));
+        marker.frame.setAttribute('stroke-opacity', ELEMENT_MARKER_STROKE_OPACITY);
+        marker.frame.setAttribute('stroke-width', String(strokeWidth));
+        marker.frame.style.setProperty('fill', getStyle(elementObj.stylename), 'important');
+        marker.frame.style.setProperty('stroke', getSolidStyle(elementObj.stylename), 'important');
+        marker.frame.style.setProperty('stroke-opacity', ELEMENT_MARKER_STROKE_OPACITY, 'important');
+        marker.frame.style.setProperty('rx', `${radiusX}px`, 'important');
+        marker.frame.style.setProperty('ry', `${radiusY}px`, 'important');
+        marker.frame.style.setProperty('stroke-width', `${strokeWidth}px`, 'important');
+        const accentLayout = elementObj.comment
+            ? getCommentAccentLayout(localRect.width*scaleX)
+            : null;
+        if(!accentLayout){
+            marker.accent?.remove();
+            marker.accent = null;
+            return;
+        }
+        if(!marker.accent){
+            marker.accent = svg.ownerDocument.createElementNS(SVG_NAMESPACE, 'line');
+            marker.accent.setAttribute('data-comment-accent', 'true');
+            marker.accent.setAttribute('pointer-events', 'none');
+            marker.accent.style.cssText = 'display:inline !important;visibility:visible !important;opacity:1 !important;pointer-events:none !important;';
+            marker.group.appendChild(marker.accent);
+        }
+        const endX = localRect.left+localRect.width-(accentLayout.inset/scaleX);
+        const startX = endX-(accentLayout.width/scaleX);
+        const accentY = localRect.top+(COMMENT_ACCENT_Y_PX/scaleY);
+        const accentColor = getSolidStyle(elementObj.stylename);
+        marker.accent.setAttribute('x1', String(startX));
+        marker.accent.setAttribute('y1', String(accentY));
+        marker.accent.setAttribute('x2', String(endX));
+        marker.accent.setAttribute('y2', String(accentY));
+        marker.accent.setAttribute('stroke', accentColor);
+        marker.accent.setAttribute('stroke-width', String(accentStrokeWidth));
+        marker.accent.setAttribute('stroke-linecap', 'round');
+        marker.accent.style.setProperty('stroke', accentColor, 'important');
+        marker.accent.style.setProperty('stroke-width', `${accentStrokeWidth}px`, 'important');
+        marker.accent.style.setProperty('stroke-linecap', 'round', 'important');
     }
     setFallbackStyleInner(styleElement, element, svgContent){
         let {svg,shift} = svgContent;
@@ -743,7 +940,7 @@ class Sticker {
         const x = elementBounds.left - bounds.left;
         const y = elementBounds.top - bounds.top;
         const commentAccent = this.createCommentAccent(x, y, elementBounds.width, stylename, hasComment);
-        return `<rect width='${elementBounds.width}' height='${elementBounds.height}' x='${x}' y='${y}' fill='${getStyle(stylename)}' stroke='${getSolidStyle(stylename)}' stroke-opacity='0.28' stroke-width='1' rx='10'/>${commentAccent}`;
+        return `<rect width='${elementBounds.width}' height='${elementBounds.height}' x='${x}' y='${y}' fill='${getStyle(stylename)}' stroke='${getSolidStyle(stylename)}' stroke-opacity='${ELEMENT_MARKER_STROKE_OPACITY}' stroke-width='${ELEMENT_MARKER_STROKE_WIDTH_PX}' rx='${ELEMENT_MARKER_RADIUS_PX}'/>${commentAccent}`;
     }
     createLocalSvgsUrl(bounds, minrects, stylename="default", hasComment=false){
         const rectsSvg = minrects.reduce((
@@ -809,20 +1006,17 @@ class Sticker {
         const x = 0-shift.X;
         const y = 0-shift.Y;
         const commentAccent = this.createCommentAccent(x, y, shape.width, stylename, hasComment);
-        let svgUrl = `<rect width='${shape.width}' height='${shape.height}' x='${x}' y='${y}' fill='${getStyle(stylename)}' stroke='${getSolidStyle(stylename)}' stroke-opacity='0.28' stroke-width='1' rx='10'/>${commentAccent}`;
+        let svgUrl = `<rect width='${shape.width}' height='${shape.height}' x='${x}' y='${y}' fill='${getStyle(stylename)}' stroke='${getSolidStyle(stylename)}' stroke-opacity='${ELEMENT_MARKER_STROKE_OPACITY}' stroke-width='${ELEMENT_MARKER_STROKE_WIDTH_PX}' rx='${ELEMENT_MARKER_RADIUS_PX}'/>${commentAccent}`;
         return svgUrl;
     }
     createCommentAccent(x, y, width, stylename="default", hasComment=false){
-        if(!hasComment || !Number.isFinite(width)) return '';
-        const inset = Math.min(30, Math.max(6, width*0.085));
-        const availableWidth = width-(inset*2);
-        if(availableWidth < 6) return '';
-        const accentWidth = Math.min(48, Math.max(10, width*0.13), availableWidth);
-        const endX = x+width-inset;
-        const startX = endX-accentWidth;
-        const accentY = y+1.5;
+        const layout = hasComment ? getCommentAccentLayout(width) : null;
+        if(!layout) return '';
+        const endX = x+width-layout.inset;
+        const startX = endX-layout.width;
+        const accentY = y+COMMENT_ACCENT_Y_PX;
         const color = getSolidStyle(stylename);
-        return `<line data-comment-accent='true' x1='${startX}' y1='${accentY}' x2='${endX}' y2='${accentY}' stroke='${color}' stroke-width='3' stroke-linecap='round'/>`;
+        return `<line data-comment-accent='true' x1='${startX}' y1='${accentY}' x2='${endX}' y2='${accentY}' stroke='${color}' stroke-width='${COMMENT_ACCENT_STROKE_WIDTH_PX}' stroke-linecap='round'/>`;
     }
     // 创建文本框svg
     createSvgsUrl(shift, range, mounted, stylename="default", hasComment=false){
@@ -938,6 +1132,7 @@ class Sticker {
         let cssSelector = getCssSelector(element);
         let style = this.getStyleElement(element)
         let noteid = this.cssSelectors[cssSelector].elementObj.noteid;
+        this.removeSvgMarker(noteid, element);
         this.cssSelectors[cssSelector].elementObj = null;
         this.setStyleInner(style, element, this.createComplexSvg(element));
         const stop = this.anchorWatches.get(noteid);

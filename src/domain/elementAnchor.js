@@ -4,6 +4,7 @@ import {
     ELEMENT_ANCHOR_VERSION,
     isSupportedElementAnchor,
 } from './anchorSchema';
+import {isLiberNoteMarker} from './annotationMarker';
 
 const MAX_TEXT_LENGTH = 500;
 const MAX_TAG_CANDIDATES = 2500;
@@ -154,7 +155,8 @@ function createCssPath(element) {
         }
         const tagName = current.tagName.toLowerCase();
         const siblings = current.parentElement
-            ? Array.from(current.parentElement.children).filter(child => child.tagName === current.tagName)
+            ? Array.from(current.parentElement.children)
+                .filter(child => !isLiberNoteMarker(child) && child.tagName === current.tagName)
             : [];
         const position = siblings.indexOf(current) + 1;
         parts.unshift(siblings.length > 1 ? `${tagName}:nth-of-type(${position})` : tagName);
@@ -189,10 +191,18 @@ function captureElementAnchor(element, locationRef = element.ownerDocument.defau
         context: captureElementContext(element),
         ancestors,
         siblings: {
-            previous: signature(element.previousElementSibling),
-            next: signature(element.nextElementSibling),
+            previous: signature(neighborElement(element, -1)),
+            next: signature(neighborElement(element, 1)),
         },
     };
+}
+
+function neighborElement(element, direction) {
+    let sibling = direction < 0 ? element.previousElementSibling : element.nextElementSibling;
+    while (sibling && isLiberNoteMarker(sibling)) {
+        sibling = direction < 0 ? sibling.previousElementSibling : sibling.nextElementSibling;
+    }
+    return sibling;
 }
 
 function scoreSignature(expected, element, includeText = true) {

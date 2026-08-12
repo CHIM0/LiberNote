@@ -1,5 +1,5 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {CaretDown, CaretUp, ListBullets} from '@phosphor-icons/react';
+import {CaretDown, CaretUp, Notebook} from '@phosphor-icons/react';
 import {MARK_COLORS, selectableElementAtPoint, isAncestorElement} from './touch';
 import NoteSetPopover from './NoteSetPopover';
 
@@ -93,12 +93,10 @@ function TouchColorPalette({
         drag.x = event.clientX;
         drag.y = event.clientY;
         setDragging({...drag, x: event.clientX, y: event.clientY});
-        if (target) {
-            callbacks.current.onPreview?.(target, {
-                x: event.clientX,
-                y: event.clientY,
-            });
-        }
+        callbacks.current.onPreview?.(target, {
+            x: event.clientX,
+            y: event.clientY,
+        });
     }
 
     function finishDrag(event) {
@@ -187,7 +185,7 @@ function TouchColorPalette({
                 onPointerDown={event => event.stopPropagation()}
                 onClick={onOpenNotebook}
             >
-                <ListBullets size={18} weight="bold" aria-hidden="true" />
+                <Notebook size={18} weight="bold" aria-hidden="true" />
             </button>
             <span className="libernote-touch-palette-divider" aria-hidden="true" />
             {MARK_COLORS.map(color => (

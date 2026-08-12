@@ -9,6 +9,11 @@ describe('extension manifest', () => {
         expect(manifest.background.service_worker).toBe('background.js');
     });
 
+    it('does not advertise the external blog as the extension destination', () => {
+        expect(manifest.homepage_url).toBeUndefined();
+        expect(manifest.action.default_popup).toBeUndefined();
+    });
+
     it('does not ship experimental network interception permissions', () => {
         expect(manifest.permissions).not.toContain('declarativeNetRequest');
         expect(manifest.permissions).not.toContain('declarativeNetRequestFeedback');

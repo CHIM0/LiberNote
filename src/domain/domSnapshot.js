@@ -5,6 +5,7 @@ const MAX_INTERACTION_CSS_LENGTH = 250_000;
 const URL_ATTRIBUTES = ['src', 'href', 'poster', 'action', 'formaction', 'xlink:href'];
 const BLOCKED_ELEMENTS = 'script,iframe,frame,frameset,object,embed,portal,base,meta,link,style';
 const UNSUPPORTED_ELEMENTS = 'canvas,video,iframe,frame,object,embed,portal';
+const SNAPSHOT_EXCLUDED_ELEMENTS = '[data-libernote-marker="true"]';
 const CAPTURED_STYLE_PROPERTIES = [
     'display', 'visibility', 'opacity', 'pointer-events', 'position', 'inset', 'top', 'right', 'bottom', 'left', 'z-index',
     'box-sizing', 'width', 'height', 'min-width', 'min-height', 'max-width', 'max-height',
@@ -338,6 +339,7 @@ function captureInteractionAnimationCss(root, activeAnimationNames = new Set()) 
 
 function sanitizeClone(clone, baseUrl) {
     for (const blocked of Array.from(clone.querySelectorAll(BLOCKED_ELEMENTS))) blocked.remove();
+    for (const marker of Array.from(clone.querySelectorAll(SNAPSHOT_EXCLUDED_ELEMENTS))) marker.remove();
     const elements = [clone, ...clone.querySelectorAll('*')];
     for (const element of elements) {
         for (const attribute of Array.from(element.attributes)) {

@@ -9,6 +9,19 @@ import {
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
 describe('element anchor module', () => {
+    it('ignores an in-SVG marker when building paths and sibling evidence', () => {
+        document.body.innerHTML = `
+            <main><svg data-testid="chart"><rect data-testid="target" width="20" height="20"></rect></svg></main>
+        `;
+        const target = document.querySelector('[data-testid="target"]');
+        const before = captureElementAnchor(target);
+        target.parentElement.insertAdjacentHTML('beforeend', '<g data-libernote-marker="true"><rect width="20" height="20"></rect></g>');
+        const after = captureElementAnchor(target);
+
+        expect(after.cssPath).toBe(before.cssPath);
+        expect(after.siblings).toEqual(before.siblings);
+    });
+
     it('relocates an element after its DOM path and classes change', () => {
         document.body.innerHTML = `
             <main><section class="old-shell"><article data-testid="lesson-card"><h2>Stable lesson</h2><p>Read this carefully.</p></article></section></main>

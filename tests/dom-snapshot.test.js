@@ -8,6 +8,20 @@ import {
 } from '../src/domain/domSnapshot';
 
 describe('DOM snapshot module', () => {
+    it('removes in-SVG annotation markers from saved snapshots', () => {
+        document.body.innerHTML = `
+            <svg id="chart" viewBox="0 0 20 20">
+                <rect data-testid="target" width="20" height="20"></rect>
+                <g data-libernote-marker="true"><rect width="20" height="20" /></g>
+            </svg>
+        `;
+
+        const snapshot = captureDomSnapshot(document.querySelector('#chart'));
+
+        expect(snapshot.html).toContain('data-testid="target"');
+        expect(snapshot.html).not.toContain('data-libernote-marker');
+    });
+
     it('captures styled nested DOM while removing executable content', () => {
         document.body.innerHTML = `
             <article id="card" style="color: rgb(10, 20, 30); padding: 12px; pointer-events: none" onclick="steal()">

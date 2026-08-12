@@ -254,15 +254,16 @@ function ElementSelector() {
             // 让mouseOverHandler
         };
         const touchSelectionHandler = ({element, pointPosition: pointer}) => {
-            if (!(element instanceof Element)) return;
+            const target = element instanceof Element ? element : cur;
+            if (!(target instanceof Element)) return;
             setIsTouchSelecting(true);
             setClasses('slideIn');
             textSelectedRef.current = false;
             setTextSelected(false);
             setPointPosition(pointer);
-            if (cur !== element) changeCurSelector(element, {notify: false});
+            if (element instanceof Element && cur !== element) changeCurSelector(element, {notify: false});
 
-            const rect = element.getBoundingClientRect();
+            const rect = target.getBoundingClientRect();
             const basic = Math.max(Math.min(rect.width, rect.height) / 8, 15);
             const basics = {x: basic * 1.5, y: basic * 1.5};
             const maxShape = {
