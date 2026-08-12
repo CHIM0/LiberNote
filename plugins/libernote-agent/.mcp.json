@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "libernote": {
+      "command": "node",
+      "args": ["./scripts/start-mcp.mjs"],
+      "cwd": ".",
+      "env_vars": ["LIBERNOTE_PAIRING_SECRET", "LIBERNOTE_BRIDGE_PORT"]
+    }
+  }
+}

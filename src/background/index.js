@@ -11,6 +11,17 @@ import {
     consumeNoteNavigation,
     queueNoteNavigation,
 } from '../domain/noteNavigation';
+import {agentService, connectAgentBridge} from './agentBridge';
+
+connectAgentBridge();
+backgroundClient.listen('agent-action', async(message, sendResponse) => {
+    try{
+        const result = await agentService.dispatch(message.params.method, message.params.params);
+        sendResponse({ok:true, result});
+    }catch(error){
+        sendResponse({ok:false, error:error.message});
+    }
+});
 
 backgroundClient.listen('open',(message) => {createpage(message.params.url)});
 backgroundClient.listen('open-note', async(message, sendResponse) => {

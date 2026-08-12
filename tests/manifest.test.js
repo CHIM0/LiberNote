@@ -15,7 +15,7 @@ describe('extension manifest', () => {
         expect(manifest.declarative_net_request).toBeUndefined();
     });
 
-    it('declares only permissions used by the restart baseline', () => {
-        expect(manifest.permissions).toEqual(['storage', 'tabs', 'downloads']);
+    it('declares only permissions used by the extension runtime', () => {
+        expect(manifest.permissions).toEqual(['storage', 'tabs', 'downloads', 'alarms']);
     });
 });

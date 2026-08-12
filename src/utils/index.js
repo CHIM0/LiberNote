@@ -5,3 +5,5 @@ export { NotesStorage } from '../storage/NotesStorage';
 export { BackupModule } from '../storage/BackupModule';
 export { NoteSetStore } from '../storage/NoteSetStore';
 export { NoteRepository } from '../storage/NoteRepository';
+export { AgentStore } from '../storage/AgentStore';
+export { AgentService } from '../agent/AgentService';

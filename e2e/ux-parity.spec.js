@@ -274,6 +274,14 @@ test.afterAll(async () => {
   );
 });
 
+async function closeTestPages() {
+  if (!context) return;
+  await Promise.all(context.pages().map(page => page.close().catch(() => {})));
+}
+
+test.beforeEach(closeTestPages);
+test.afterEach(closeTestPages);
+
 test('preserves the original two-layer element-selection UX', async () => {
   const page = await context.newPage();
   await page.goto(baseUrl);
@@ -1005,6 +1013,134 @@ test('supports notebook search, filters, editing, favorites, and mobile detail n
 
   expect(pageErrors).toEqual([]);
   expect(mobileErrors).toEqual([]);
+});
+
+test('reviews Agent sessions and anchors an approved exact quotation', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.set({
+    'ln:agent:capture-sessions': {
+      'session-1': {
+        sessionId: 'session-1', topic: 'Native selection research', allowedSources: ['127.0.0.1'],
+        maxNotes: 2, status: 'pending', createdAt: '2026-08-11T00:00:00.000Z', updatedAt: '2026-08-11T00:00:00.000Z',
+      },
+    },
+    'ln:agent:capture-drafts': {
+      'draft-1': {
+        draftId: 'draft-1', sessionId: 'session-1', url: 'http://127.0.0.1/',
+        quote: 'Selectable text for a native long press.', contextBefore: '', contextAfter: '',
+        comment: '<p>Agent evidence</p>', tags: ['agent'], status: 'draft',
+        createdAt: '2026-08-11T00:01:00.000Z', updatedAt: '2026-08-11T00:01:00.000Z',
+      },
+    },
+  }, resolve)));
+
+  const notebook = await context.newPage();
+  await notebook.goto(`chrome-extension://${extensionId}/main.html#/agent`);
+  await expect(notebook.getByRole('dialog', {name: 'Agent 工作台'})).toBeVisible();
+  await notebook.locator('.agent-card').getByRole('button', {name: '批准'}).click();
+  await notebook.locator('.agent-draft').getByRole('button', {name: '批准'}).click();
+  await expect.poll(() => serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get([
+    'ln:agent:capture-sessions', 'ln:agent:capture-drafts',
+  ], resolve)))).toMatchObject({
+    'ln:agent:capture-sessions': {'session-1': {status: 'approved'}},
+    'ln:agent:capture-drafts': {'draft-1': {status: 'approved'}},
+  });
+
+  const sourcePage = await context.newPage();
+  await sourcePage.goto(baseUrl);
+  const response = await serviceWorker.evaluate(async ({baseUrl}) => {
+    const [tab] = await chrome.tabs.query({url: `${baseUrl}/*`});
+    return chrome.tabs.sendMessage(tab.id, {
+      msg: 'agent-capture',
+      params: {
+        url: baseUrl,
+        quote: 'Selectable text for a native long press.',
+        contextBefore: '',
+        contextAfter: '',
+        comment: '<p>Agent evidence</p>',
+        tags: ['agent'],
+      },
+    });
+  }, {baseUrl});
+  expect(response.ok).toBe(true);
+  await expect.poll(async () => {
+    const notes = await storedNotes(serviceWorker);
+    return notes.find(note => note.ref?.noteId === response.ref.noteId || note.noteid === response.ref.noteId);
+  }).toMatchObject({
+    type: 'range', text: 'Selectable text for a native long press.', comment: '<p>Agent evidence</p>',
+    tags: ['agent'], mountState: 'mounted', rangeAnchor: {version: 2},
+  });
+  await notebook.close();
+  await sourcePage.close();
+});
+
+test('automatically annotates final Agent citations with conclusion impact notes', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
+  const notebook = await context.newPage();
+  await notebook.goto(`chrome-extension://${extensionId}/main.html#/agent`);
+  const agentAction = (method, params) => notebook.evaluate(({method, params}) => new Promise((resolve, reject) => {
+    chrome.runtime.sendMessage({msg:'agent-action', params:{method, params}}, response => {
+      if(chrome.runtime.lastError) reject(new Error(chrome.runtime.lastError.message));
+      else if(!response?.ok) reject(new Error(response?.error ?? 'Agent action failed'));
+      else resolve(response.result);
+    });
+  }), {method, params});
+
+  const session = await agentAction('start_capture_session', {
+    topic:'Automatic citation evidence', allowedSources:[baseUrl], maxNotes:2,
+    mode:'auto_citations', targetSetStrategy:'task', requestId:'e2e-auto-session',
+  });
+  await notebook.reload();
+  const sessionCard = notebook.locator('.agent-card').filter({hasText:'Automatic citation evidence'});
+  await expect(sessionCard).toContainText('自动写入');
+  await sessionCard.getByRole('button', {name:'批准'}).click();
+
+  const approved = await agentAction('get_capture_session', {sessionId:session.sessionId});
+  expect(approved.session.status).toBe('approved');
+  const result = await agentAction('capture_citations', {
+    sessionId:session.sessionId, requestId:'e2e-auto-capture', citations:[
+      {
+        citationKey:'final-source-1', url:baseUrl, claim:'Native selection remains available.',
+        impactMarkdown:'This evidence supports the conclusion that LiberNote preserves the page’s native selection behavior.',
+        target:{type:'auto', quote:'Selectable text for a native long press.'},
+      },
+      {
+        citationKey:'final-source-2', url:baseUrl, claim:'Visual components can be preserved as evidence.',
+        impactMarkdown:'This visual component broadens the conclusion beyond plain text evidence.',
+        target:{
+          type:'auto', quote:'A quotation that is not present on the page.',
+          elementHint:{selector:'[data-testid="dynamic-card"]', tagName:'article', attributes:{'data-testid':'dynamic-card'}},
+        },
+      },
+    ],
+  });
+  expect(result.results[0]).toMatchObject({status:'committed', targetType:'range', noteRef:{siteKey:'127.0.0.1'}});
+  expect(result.results[1]).toMatchObject({status:'committed', targetType:'element', noteRef:{siteKey:'127.0.0.1'}});
+
+  const sourcePage = context.pages().find(page => page.url() === baseUrl || page.url() === `${baseUrl}/`);
+  expect(sourcePage).toBeTruthy();
+  const interactLayer = sourcePage.locator('#libernote-interact-layer');
+  await expect(interactLayer.locator('.libernote-mount-count')).toHaveText('2/2');
+  await expect.poll(async () => {
+    const note = (await storedNotes(serviceWorker)).find(item => item.noteid === result.results[0].noteRef.noteId);
+    return note && {type:note.type, comment:note.comment, tags:note.tags, agentSource:note.agentSource};
+  }).toMatchObject({
+    type:'range', tags:['agent-citation'],
+    comment:expect.stringContaining('preserves the page'),
+    agentSource:{kind:'citation', citationKey:'final-source-1', claim:'Native selection remains available.'},
+  });
+  await expect.poll(async () => {
+    const note = (await storedNotes(serviceWorker)).find(item => item.noteid === result.results[1].noteRef.noteId);
+    return note && {type:note.type, tags:note.tags, anchor:note.anchor, agentSource:note.agentSource};
+  }).toMatchObject({
+    type:'element', tags:['agent-citation'], anchor:{attributes:{'data-testid':'dynamic-card'}},
+    agentSource:{kind:'citation', citationKey:'final-source-2'},
+  });
+  await expect.poll(() => serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, values => {
+    resolve(Object.values(values).find(value => value?.name?.startsWith('Agent · Automatic citation evidence'))?.name ?? null);
+  })))).toContain('Agent · Automatic citation evidence');
 });
 
 test('expands the page rail and opens the unmounted notebook filter', async () => {
@@ -1824,6 +1960,9 @@ test('creates and focuses a colored element note by dragging the touch palette',
   const noteSetMenu = interactLayer.getByRole('menu', {name:'笔记集'});
   await expect(noteSetMenu).toBeVisible();
   await expect(noteSetMenu.getByRole('menuitem', {name:'新建笔记集'})).toBeVisible();
+  await noteSetMenu.evaluate(element => Promise.all(
+    element.getAnimations().map(animation => animation.finished),
+  ));
   const [mobileMenuBox, noteSetButtonBox, paletteBox] = await Promise.all([
     noteSetMenu.boundingBox(), noteSetButton.boundingBox(), palette.boundingBox(),
   ]);
@@ -2065,6 +2204,9 @@ test('supports the note rail and multiple pinned previews with touch gestures', 
   const rail = interactLayer.locator('.libernote-note-rail-touch.libernote-note-rail-expanded');
   await expect(rail).toBeVisible();
   await expect(rail.locator('.libernote-note-rail-marker')).toHaveCount(4);
+  await rail.evaluate(element => Promise.all(
+    element.getAnimations().map(animation => animation.finished),
+  ));
   await expect.poll(async () => {
     const [railBox, paletteBox] = await Promise.all([rail.boundingBox(), palette.boundingBox()]);
     return Math.max(

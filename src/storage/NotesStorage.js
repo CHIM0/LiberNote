@@ -393,6 +393,7 @@ const NotesStorage = {
             createdAt:timestamp, updatedAt:timestamp,
         };
         if(metadata.domSnapshot) note.domSnapshot = metadata.domSnapshot;
+        if(metadata.agentSource) note.agentSource = metadata.agentSource;
         return writeNote(note);
     },
     async addRangeNote(range, noteId, style, comment, metadata = {}){
@@ -400,13 +401,15 @@ const NotesStorage = {
         const siteKey = currentSite();
         const setId = metadata.setId ?? await activeSetId(siteKey);
         const timestamp = nowIso();
-        return writeNote({
+        const note = {
             type:'range', noteid:noteId, noteId, siteKey, setId,
             style:style || 'default', comment:comment || '', rangeAnchor:metadata.rangeAnchor,
             pathname:currentPath(), hostname:siteKey, url:globalThis.window.location.href,
             text:range.toString(), title:'', tags:[], favorite:false,
             mountState:metadata.mountState ?? 'unknown', createdAt:timestamp, updatedAt:timestamp,
-        });
+        };
+        if(metadata.agentSource) note.agentSource = metadata.agentSource;
+        return writeNote(note);
     },
     async deleteNote(value){
         const ref = await resolveRef(value);
@@ -427,6 +430,21 @@ const NotesStorage = {
         }
         await removeMany([noteKey(ref), assetKey(ref)]);
         return note;
+    },
+    async moveNote(value, targetSetId){
+        const ref = await resolveRef(value);
+        if(!ref) throw new Error('笔记不存在');
+        if(ref.setId === targetSetId) return readNote(ref, true);
+        const sets = await listSets(ref.siteKey);
+        if(!sets.some(item => item.setId === targetSetId)) throw new Error('目标笔记集不存在');
+        const note = await readNote(ref, true);
+        if(!note) throw new Error('笔记不存在');
+        const targetNotes = await this.getNotesForSet(ref.siteKey, targetSetId);
+        const targetIds = new Set(targetNotes.map(item => item.noteid));
+        const nextNoteId = targetIds.has(ref.noteId) ? nanoid(10) : ref.noteId;
+        const moved = await writeNote({...note, setId:targetSetId, noteid:nextNoteId, noteId:nextNoteId});
+        await this.deleteNote(ref);
+        return moved;
     },
     async getNotesForSet(siteKey, setId, {includeRepresentation = false} = {}){
         const paths = await this.getPageList(siteKey, setId);

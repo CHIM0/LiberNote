@@ -145,6 +145,18 @@ describe('NotesStorage note-set interface', () => {
         await expect(NotesStorage.getNote({siteKey, setId:'default', noteId:'note-1'})).resolves.toMatchObject({comment:'Edited', favorite:true});
     });
 
+    it('moves a note between sets without colliding with an existing note id', async () => {
+        await NotesStorage.writeImportedNote({noteid:'shared', type:'range', hostname:siteKey, pathname:'/article', setId:'default', text:'target'});
+        const secondary = await NotesStorage.createNoteSet(siteKey, '来源');
+        await NotesStorage.writeImportedNote({noteid:'shared', type:'range', hostname:siteKey, pathname:'/article', setId:secondary.setId, text:'source'});
+
+        const moved = await NotesStorage.moveNote({siteKey, setId:secondary.setId, noteId:'shared'}, 'default');
+
+        expect(moved.noteid).not.toBe('shared');
+        expect((await NotesStorage.getNotesForSet(siteKey, 'default')).map(note => note.text).sort()).toEqual(['source', 'target']);
+        await expect(NotesStorage.getNote({siteKey, setId:secondary.setId, noteId:'shared'})).resolves.toBeUndefined();
+    });
+
     it('creates new element notes in the active set', async () => {
         const active = await NotesStorage.createNoteSet(siteKey, '页面审阅');
         const element = document.createElement('article');

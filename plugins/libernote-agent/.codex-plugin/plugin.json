@@ -1,0 +1,27 @@
+{
+  "name": "libernote-agent",
+  "version": "0.2.0+codex.20260811161848",
+  "description": "Research, organize, and capture evidence in a local LiberNote library.",
+  "author": {
+    "name": "LiberNote"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "LiberNote Agent",
+    "shortDescription": "Research the web and anchor final cited evidence.",
+    "longDescription": "Search and synthesize local LiberNote annotations, automatically create new anchored evidence notes, and require local approval only before modifying existing notes.",
+    "developerName": "LiberNote",
+    "category": "Productivity",
+    "capabilities": [
+      "Local data",
+      "Research",
+      "Direct note creation"
+    ],
+    "defaultPrompt": [
+      "Summarize my saved notes about this topic with source links.",
+      "Suggest tags for my uncategorized notes and show a preview.",
+      "Research these pages and directly annotate the final cited evidence."
+    ]
+  },
+  "mcpServers": "./.mcp.json"
+}

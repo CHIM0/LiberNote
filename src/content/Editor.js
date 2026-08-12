@@ -42,6 +42,7 @@ function Editor({rects}) {
     const [touchEditRequest, setTouchEditRequest] = useState(null);
     const [noteSets, setNoteSets] = useState([]);
     const [activeNoteSet, setActiveNoteSet] = useState(null);
+    const [agentNoteRevision, setAgentNoteRevision] = useState(0);
     const [noteSetNotice, setNoteSetNotice] = useState('');
     const sessionRef = useRef(null);
     const draftStateRef = useRef(null);
@@ -316,7 +317,14 @@ function Editor({rects}) {
             session.dispose();
             if(sessionRef.current === session) sessionRef.current = null;
         };
-    }, [origin, activeNoteSet?.setId]);
+    }, [origin, activeNoteSet?.setId, agentNoteRevision]);
+    useEffect(()=>{
+        const refreshAgentNote = event => {
+            if(event.detail?.setId === activeSetIdRef.current) setAgentNoteRevision(value => value + 1);
+        };
+        window.addEventListener('libernote-agent-note-created', refreshAgentNote);
+        return ()=>window.removeEventListener('libernote-agent-note-created', refreshAgentNote);
+    }, []);
     useEffect(()=>{
         const observer = new MutationObserver(mutations => {
             if(!mutations.some(mutation => mutation.target.id !== 'libernote-paint-layer' && mutation.target.id !== 'libernote-interact-layer')) return;

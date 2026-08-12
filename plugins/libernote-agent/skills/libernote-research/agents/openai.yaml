@@ -1,0 +1,12 @@
+interface:
+  display_name: "LiberNote Research"
+  short_description: "Research the web and annotate final evidence"
+  default_prompt: "Use $libernote-research to research the web and annotate the final cited evidence in LiberNote."
+dependencies:
+  tools:
+    - type: "mcp"
+      value: "libernote"
+      description: "Search and update the local LiberNote library through user-reviewed workflows"
+      transport: "stdio"
+policy:
+  allow_implicit_invocation: true

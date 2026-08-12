@@ -92,6 +92,18 @@ npm run test:e2e      # 端到端测试（会先构建）
 npm run record:demo   # 重新录制桌面端/移动端演示 GIF（需要本机安装 ffmpeg）
 ```
 
+## Agent 与 MCP
+
+LiberNote 可以通过本地 MCP sidecar 连接 Codex 或其他支持 stdio MCP 的桌面 Agent。笔记仍只保存在 `chrome.storage.local`；sidecar 只在 `127.0.0.1` 上转发实时请求。
+
+```bash
+LIBERNOTE_PAIRING_SECRET="替换为本机随机密钥" npm run agent:mcp
+```
+
+然后打开 LiberNote 笔记本页的“Agent 工作台”，填写相同的配对密钥和 sidecar 输出的端口（默认 `32145`），启用连接。若不提供 `LIBERNOTE_PAIRING_SECRET`，sidecar 会在标准错误输出中生成一枚临时密钥。
+
+MCP 提供笔记检索、来源定位、直接新增笔记、带预览的既有笔记变更和任务级证据采集。读取与新增笔记不需要批准；开放式网页研究会把最终采用的文本或元素证据直接标注到 Chrome 页面，并为每条证据写入其如何影响结论的简短笔记。修改或移动既有笔记仍必须先在 Agent 工作台批准，MCP 不提供正式笔记删除；找不到唯一原文位置的采集会保留在待锚定收件箱。可安装插件包位于 `plugins/libernote-agent`，其中包含 `libernote-research` Skill 和本地 MCP 配置。
+
 ## 技术概览
 
 - Manifest V3 扩展，内容脚本以独立的 SVG 绘制层与交互层叠加在页面上，不侵入原页面结构。

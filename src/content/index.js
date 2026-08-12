@@ -6,6 +6,7 @@ import TextSelector from "./TextSelector";
 import ElementSelector from "./ElementSelector";
 import Editor from "./Editor";
 import eventBus from "./eventBus";
+import {installAgentCaptureListener} from './agentCapture';
 // 主过程
 function loadLibernote(){
     let libernotePaintLayerRootElement = createSVGRoot();
@@ -51,3 +52,4 @@ function createDIVRoot(){
 }
 
 loadLibernote();
+installAgentCaptureListener();
