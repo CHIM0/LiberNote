@@ -81,7 +81,15 @@ function NoteSetPopover({
             aria-label="笔记集"
         >
             <header>
-                <strong>笔记集</strong>
+                <div className="libernote-note-set-heading">
+                    <span className="libernote-note-set-heading-icon" aria-hidden="true">
+                        <Stack size={16} weight="fill" />
+                    </span>
+                    <span className="libernote-note-set-heading-copy">
+                        <strong>切换笔记集</strong>
+                        <small title={activeSet?.name ?? '默认'}>{activeSet?.name ?? '默认'}</small>
+                    </span>
+                </div>
                 <button
                     type="button"
                     className="libernote-note-set-new"
@@ -105,7 +113,13 @@ function NoteSetPopover({
                         disabled={busy && !activating}
                         onPointerDown={event => event.stopPropagation()}
                         onClick={() => activate(noteSet)}
-                    ><span>{noteSet.name}</span>{noteSet.isDefault && noteSet.name !== '默认' && <small>默认</small>}<Check className="libernote-note-set-check" size={16} weight="bold" aria-hidden="true" /></button>;
+                    >
+                        <span className="libernote-note-set-name">{noteSet.name}</span>
+                        {noteSet.isDefault && noteSet.name !== '默认' && <small className="libernote-note-set-default">默认</small>}
+                        <span className="libernote-note-set-check-shell" aria-hidden="true">
+                            {(active || activating) && <Check size={13} weight="bold" color="#fff" />}
+                        </span>
+                    </button>;
                 })}
             </div>
         </section>}

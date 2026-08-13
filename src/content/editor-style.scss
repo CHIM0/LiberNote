@@ -6,8 +6,20 @@ $motion: cubic-bezier(.22, 1, .36, 1);
 }
 
 @keyframes libernote-note-set-touch-in {
-    from { opacity: 0; transform: translate(10px, -50%) scale(.97); }
+    from { opacity: 0; transform: translate(8px, -50%) scale(.97); }
     to { opacity: 1; transform: translate(0, -50%) scale(1); }
+}
+
+@keyframes libernote-rail-icon-bounce-up {
+    0%, 100% { transform: translateY(0); }
+    45% { transform: translateY(-3px); }
+    72% { transform: translateY(1px); }
+}
+
+@keyframes libernote-rail-icon-bounce-down {
+    0%, 100% { transform: translateY(0); }
+    45% { transform: translateY(3px); }
+    72% { transform: translateY(-1px); }
 }
 
 @keyframes libernote-note-set-touch-out {
@@ -28,15 +40,15 @@ $motion: cubic-bezier(.22, 1, .36, 1);
 @keyframes libernote-note-set-activate {
     0% {
         background: rgba(98,116,245,.13);
-        box-shadow: inset 3px 0 0 #6274f5, inset 0 0 0 0 rgba(98,116,245,.28);
+        box-shadow: inset 0 0 0 1px rgba(98,116,245,.22), 0 0 0 0 rgba(98,116,245,.18);
     }
     55% {
-        background: rgba(98,116,245,.22);
-        box-shadow: inset 3px 0 0 #6274f5, inset 0 0 0 2px rgba(98,116,245,.28);
+        background: rgba(98,116,245,.20);
+        box-shadow: inset 0 0 0 1px rgba(98,116,245,.30), 0 0 0 3px rgba(98,116,245,.12);
     }
     100% {
         background: rgba(98,116,245,.13);
-        box-shadow: inset 3px 0 0 #6274f5, inset 0 0 0 0 rgba(98,116,245,0);
+        box-shadow: inset 0 0 0 1px rgba(98,116,245,.22), 0 0 0 0 rgba(98,116,245,0);
     }
 }
 
@@ -184,7 +196,42 @@ $motion: cubic-bezier(.22, 1, .36, 1);
         border-radius: 20px;
         background: linear-gradient(145deg, rgba(252,253,255,.90), rgba(241,243,249,.82));
         box-shadow: 0 16px 42px rgba(22,29,57,.17), inset 0 1px 0 rgba(255,255,255,.94);
+        opacity: 0;
         backdrop-filter: blur(30px) saturate(1.4);
+        pointer-events: none;
+    }
+
+    .libernote-editor-liquid-surface{
+        position: absolute;
+        z-index: 0;
+        top: -24px;
+        left: 0;
+        width: 190px;
+        height: 82px;
+        overflow: visible;
+        filter: drop-shadow(0 16px 21px rgba(22,29,57,.14));
+        pointer-events: none;
+    }
+
+    .libernote-toolbar-liquid-start{ stop-color: rgba(252,253,255,.94); }
+    .libernote-toolbar-liquid-end{ stop-color: rgba(241,243,249,.86); }
+
+    .libernote-toolbar-liquid-fill{
+        fill: url(#libernote-toolbar-liquid-gradient);
+        stroke: rgba(49,55,77,.14);
+        stroke-linejoin: round;
+        stroke-width: 1;
+        vector-effect: non-scaling-stroke;
+    }
+
+    .libernote-toolbar-liquid-highlight{
+        fill: none;
+        stroke: rgba(255,255,255,.72);
+        stroke-linejoin: round;
+        stroke-width: .8;
+        opacity: .72;
+        transform: translateY(1px);
+        vector-effect: non-scaling-stroke;
     }
 
     .libernote-editor-bottom-middle{
@@ -266,35 +313,38 @@ $motion: cubic-bezier(.22, 1, .36, 1);
     .libernote-note-rail-trigger{
         position: absolute;
         z-index: 7;
-        top: -18px;
-        right: 13px;
+        top: -20px;
+        left: 124px;
         display: grid;
         place-items: center;
-        width: 34px;
-        height: 34px;
+        width: 40px;
+        height: 40px;
         margin: 0;
         padding: 0;
-        border: 1px solid rgba(98,116,245,.24);
-        border-radius: 13px;
-        background: linear-gradient(145deg, rgba(255,255,255,.98), rgba(238,241,255,.94));
+        border: 0;
+        border-radius: 16px;
+        background: transparent;
         color: #5668ed;
-        box-shadow: 0 9px 24px rgba(42,53,126,.20), inset 0 1px 0 rgba(255,255,255,.96);
-        backdrop-filter: blur(22px) saturate(1.3);
+        box-shadow: none;
         cursor: pointer;
-        transition: transform .18s $motion, background .18s ease, box-shadow .18s ease;
+        transition: color .16s ease;
 
-        &:hover,
-        &:focus-visible{
-            background: #fff;
-            box-shadow: 0 11px 28px rgba(42,53,126,.24), 0 0 0 4px rgba(98,116,245,.10);
-            transform: translateY(-2px);
+        &:hover svg,
+        &:focus-visible svg{
+            animation: libernote-rail-icon-bounce-up .34s $motion both;
         }
+
+        &:focus-visible{ outline: 1px solid rgba(49,55,77,.22); outline-offset: -5px; }
     }
 
     .libernote-note-rail-trigger-expanded{
-        border-color: rgba(98,116,245,.38);
-        background: linear-gradient(145deg, rgba(112,130,250,.22), rgba(242,244,255,.96));
-        box-shadow: 0 8px 22px rgba(62,76,185,.22), 0 0 0 4px rgba(98,116,245,.09);
+        background: transparent;
+        box-shadow: none;
+
+        &:hover svg,
+        &:focus-visible svg{
+            animation-name: libernote-rail-icon-bounce-down;
+        }
     }
 }
 
@@ -320,7 +370,7 @@ $motion: cubic-bezier(.22, 1, .36, 1);
     position: absolute;
     z-index: 5;
     top: max(24px, env(safe-area-inset-top));
-    right: calc(max(18px, env(safe-area-inset-right)) - 8px);
+    right: calc(max(18px, env(safe-area-inset-right)) + 8px);
     bottom: max(82px, calc(70px + env(safe-area-inset-bottom)));
     box-sizing: border-box;
     width: 76px;
@@ -923,6 +973,7 @@ $motion: cubic-bezier(.22, 1, .36, 1);
     padding: 0;
     border-radius: 13px;
     cursor: pointer;
+    transition: background .16s ease, color .16s ease, transform .16s $motion;
 }
 
 .libernote-note-set-trigger-desktop{
@@ -945,78 +996,164 @@ $motion: cubic-bezier(.22, 1, .36, 1);
     z-index: 12;
     display: flex;
     flex-direction: column;
-    width: min(220px, calc(100vw - 96px));
+    width: min(232px, calc(100vw - 96px));
     max-height: min(360px, calc(100vh - 26px));
-    gap: 6px;
-    padding: 9px;
+    gap: 8px;
+    padding: 8px;
     overflow: hidden;
     border: 1px solid rgba(49,55,77,.14);
     border-radius: 20px;
-    background: rgba(247,248,252,.88);
-    box-shadow: 0 15px 42px rgba(22,29,57,.18), inset 0 1px 0 rgba(255,255,255,.88);
-    backdrop-filter: blur(28px) saturate(1.35);
+    background: linear-gradient(145deg, rgba(252,253,255,.92), rgba(241,243,249,.86));
+    box-shadow: 0 16px 42px rgba(22,29,57,.17), inset 0 1px 0 rgba(255,255,255,.94);
+    backdrop-filter: blur(30px) saturate(1.4);
+    color: #343846;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-size: 13px;
+    line-height: 1.3;
     pointer-events: auto;
 
     button{
         border: 0;
         font: inherit;
         cursor: pointer;
+        outline: 0;
 
         &:disabled{ cursor: default; }
+        &:focus-visible{ box-shadow: 0 0 0 3px rgba(98,116,245,.16); }
     }
 
     > header{
         display: flex;
         align-items: center;
         justify-content: space-between;
-        min-height: 36px;
-        padding: 0 3px 0 6px;
+        min-height: 40px;
+        gap: 8px;
+        padding: 0 2px;
 
-        strong{ color: rgba(71,78,98,.68); font-size: 11px; font-weight: 650; }
+        .libernote-note-set-heading{
+            display: flex;
+            min-width: 0;
+            align-items: center;
+            gap: 9px;
+        }
+
+        .libernote-note-set-heading-icon{
+            display: grid;
+            width: 32px;
+            height: 32px;
+            flex: 0 0 auto;
+            place-items: center;
+            border: 1px solid rgba(98,116,245,.16);
+            border-radius: 11px;
+            background: rgba(98,116,245,.12);
+            color: #5365e8;
+        }
+
+        .libernote-note-set-heading-copy{
+            display: flex;
+            min-width: 0;
+            flex-direction: column;
+            gap: 2px;
+        }
+
+        strong{
+            color: #343846;
+            font-size: 12px;
+            font-weight: 650;
+            line-height: 1.2;
+        }
+
+        .libernote-note-set-heading-copy small{
+            max-width: 116px;
+            overflow: hidden;
+            color: rgba(71,78,98,.58);
+            font-size: 10px;
+            line-height: 1.2;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
 
         .libernote-note-set-new{
             display: grid;
             place-items: center;
             width: 32px;
-            min-height: 32px;
+            height: 32px;
+            flex: 0 0 auto;
             padding: 0;
+            border: 1px solid rgba(49,55,77,.08);
             border-radius: 10px;
-            background: rgba(98,116,245,.12);
+            background: rgba(255,255,255,.58);
             color: #5365e8;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.82);
+            transition: background .16s ease, box-shadow .16s ease, transform .16s $motion;
+
+            &:hover{
+                background: rgba(255,255,255,.92);
+                box-shadow: 0 5px 14px rgba(22,29,57,.10), inset 0 1px 0 rgba(255,255,255,.94);
+            }
+
+            &:active{ transform: scale(.94); }
         }
     }
 
     .libernote-note-set-list > button{
         box-sizing: border-box;
-        display: flex;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto 20px;
         align-items: center;
+        min-width: 0;
         width: 100%;
-        min-height: 42px;
-        gap: 9px;
-        padding: 0 11px;
+        max-width: 100%;
+        min-height: 40px;
+        overflow: hidden;
+        gap: 8px;
+        padding: 0 9px 0 11px;
         border: 0;
         border-radius: 12px;
-        background: rgba(255,255,255,.56);
+        background: rgba(255,255,255,.38);
         color: #343846;
         text-align: left;
         touch-action: manipulation;
+        transition: background .16s ease, color .16s ease, box-shadow .16s ease, transform .16s $motion;
 
-        span{
+        &:hover:not(:disabled){
+            background: rgba(255,255,255,.76);
+            box-shadow: inset 0 0 0 1px rgba(49,55,77,.06);
+        }
+
+        &:active:not(:disabled){ transform: scale(.985); }
+
+        .libernote-note-set-name{
+            display: block;
+            grid-column: 1;
             min-width: 0;
-            flex: 1;
+            max-width: 100%;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
         }
 
-        small{ color: rgba(71,78,98,.58); font-size: 10px; }
-
-        .libernote-note-set-check{
-            flex: 0 0 auto;
-            opacity: 0;
-            transform: scale(.5);
-            transition: opacity .14s ease, transform .18s $motion;
+        .libernote-note-set-default{
+            grid-column: 2;
+            padding: 2px 5px;
+            border-radius: 999px;
+            background: rgba(49,55,77,.06);
+            color: rgba(71,78,98,.58);
+            font-size: 9px;
+            line-height: 1.25;
         }
+
+        .libernote-note-set-check-shell{
+            display: grid;
+            grid-column: 3;
+            width: 20px;
+            height: 20px;
+            place-items: center;
+            border-radius: 7px;
+            color: #5365e8;
+            transition: background .16s ease, color .16s ease, box-shadow .16s ease;
+        }
+
     }
 
     .libernote-note-set-list{
@@ -1029,11 +1166,15 @@ $motion: cubic-bezier(.22, 1, .36, 1);
     }
     .libernote-note-set-active,
     .libernote-note-set-activating{
-        box-shadow: inset 3px 0 0 #6274f5;
+        box-shadow: inset 0 0 0 1px rgba(98,116,245,.22);
         background: rgba(98,116,245,.13);
         color: #4f61e5;
 
-        .libernote-note-set-check{ opacity: 1; transform: scale(1); }
+        .libernote-note-set-check-shell{
+            background: #6274f5;
+            color: #fff;
+            box-shadow: inset 0 1px 0 rgba(255,255,255,.24);
+        }
     }
     .libernote-note-set-activating{ animation: libernote-note-set-activate .26s $motion both; }
 }
@@ -1050,8 +1191,12 @@ $motion: cubic-bezier(.22, 1, .36, 1);
 .libernote-note-set-popover-desktop{
     bottom: calc(100% - 4px);
     right: -4px;
+    font-size: 12px;
     transform-origin: calc(100% - 18px) 100%;
     animation: libernote-note-set-desktop-in .18s $motion both;
+
+    > header strong{ font-size: 11px; }
+    > header .libernote-note-set-heading-copy small{ font-size: 9px; }
 
     &.libernote-note-set-popover-closing{ animation: libernote-note-set-desktop-out .18s $motion both; }
 }
@@ -1486,6 +1631,12 @@ img.libernote-button-img{
             box-shadow: 0 18px 46px rgba(0,0,0,.42), inset 0 1px 0 rgba(255,255,255,.09);
         }
 
+        .libernote-toolbar-liquid-start{ stop-color: rgba(31,35,46,.96); }
+        .libernote-toolbar-liquid-end{ stop-color: rgba(22,25,34,.92); }
+        .libernote-toolbar-liquid-fill{ stroke: rgba(224,228,242,.15); }
+        .libernote-toolbar-liquid-highlight{ stroke: rgba(255,255,255,.10); }
+        .libernote-editor-liquid-surface{ filter: drop-shadow(0 18px 23px rgba(0,0,0,.34)); }
+
         .libernote-button-normal-hover,
         .libernote-button-active-hover{ background: rgba(255,255,255,.09); box-shadow: 0 5px 14px rgba(0,0,0,.24); }
 
@@ -1498,13 +1649,10 @@ img.libernote-button-img{
         .libernote-mount-indicator{ box-shadow: inset 0 0 0 1px rgba(0,0,0,.38), 0 0 0 2px rgba(255,255,255,.12); }
 
         .libernote-note-rail-trigger{
-            border-color: rgba(132,149,255,.34);
-            background: linear-gradient(145deg, rgba(47,53,72,.98), rgba(29,33,45,.96));
             color: #91a0ff;
-            box-shadow: 0 10px 28px rgba(0,0,0,.44), inset 0 1px 0 rgba(255,255,255,.10);
 
-            &:hover,
-            &:focus-visible{ background: #343a4c; }
+            &:hover{ background: transparent; }
+            &:focus-visible{ outline-color: rgba(224,228,242,.28); }
         }
     }
 
@@ -1622,12 +1770,26 @@ img.libernote-button-img{
         color: #aab5ff;
     }
     .libernote-note-set-popover .libernote-note-set-list > button{ background: rgba(255,255,255,.06); color: #e8eaf2; }
-    .libernote-note-set-popover > header .libernote-note-set-new,
+    .libernote-note-set-popover{ background: linear-gradient(145deg, rgba(31,35,46,.96), rgba(22,25,34,.92)); }
+    .libernote-note-set-popover > header .libernote-note-set-heading-icon,
     .libernote-note-set-popover .libernote-note-set-active,
     .libernote-note-set-popover .libernote-note-set-activating,
     .libernote-note-set-trigger-active{ background: rgba(132,149,255,.16); color: #aab5ff; }
-    .libernote-note-set-popover > header strong,
-    .libernote-note-set-popover button small{ color: rgba(232,235,246,.54); }
+    .libernote-note-set-popover > header strong{ color: #e8eaf2; }
+    .libernote-note-set-popover > header .libernote-note-set-heading-copy small,
+    .libernote-note-set-popover button .libernote-note-set-default{ color: rgba(232,235,246,.54); }
+    .libernote-note-set-popover > header .libernote-note-set-new{
+        border-color: rgba(224,228,242,.10);
+        background: rgba(255,255,255,.06);
+        color: #aab5ff;
+        box-shadow: inset 0 1px 0 rgba(255,255,255,.06);
+    }
+    .libernote-note-set-popover > header .libernote-note-set-heading-icon{ border-color: rgba(132,149,255,.22); }
+    .libernote-note-set-popover button .libernote-note-set-default{ background: rgba(255,255,255,.06); }
+    .libernote-note-set-popover .libernote-note-set-active,
+    .libernote-note-set-popover .libernote-note-set-activating{ box-shadow: inset 0 0 0 1px rgba(132,149,255,.26); }
+    .libernote-note-set-popover .libernote-note-set-active .libernote-note-set-check-shell,
+    .libernote-note-set-popover .libernote-note-set-activating .libernote-note-set-check-shell{ background: #8495ff; color: #171a24; }
     .libernote-note-set-trigger-desktop{ color: #aab5ff; }
     .libernote-touch-palette-divider{ background: rgba(224,228,242,.13); }
     .libernote-touch-color,
@@ -1657,6 +1819,7 @@ img.libernote-button-img{
 
     .libernote-note-rail,
     .libernote-note-rail-trigger,
+    .libernote-editor-liquid-surface,
     .libernote-note-rail-marker,
     .libernote-note-rail-cluster,
     .libernote-note-rail-viewport{ transition: none; }

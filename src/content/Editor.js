@@ -1,6 +1,6 @@
 import React,{useEffect, useLayoutEffect, useState, useRef} from 'react';
 import {flushSync} from 'react-dom';
-import {CaretDown, CaretUp, Notebook, NotePencil, PencilSimple, Power, Trash} from '@phosphor-icons/react';
+import {Notebook, NotePencil, PencilSimple, Power, Trash} from '@phosphor-icons/react';
 import eventBus from './eventBus';
 import "./editor-style.scss";
 import SwitchButton from './switchButton';
@@ -14,6 +14,7 @@ import { mergeAll } from './sticker/geometry';
 import TouchColorPalette from './TouchColorPalette';
 import DesktopNoteNavigator from './DesktopNoteNavigator';
 import NoteSetPopover from './NoteSetPopover';
+import RailTrigger from './RailTrigger';
 import {isTouchInput, MARK_COLORS} from './touch';
 
 const EDITOR_VIEWPORT_PADDING = 8;
@@ -678,8 +679,11 @@ function Editor({rects}) {
         />
         {/* 全局状态栏 */}
         {!touchMode && <div className={`libernote-editor`} onClick={stopPropagation} onMouseOver={stopPropagation} onMouseMove={stopPropagation} onMouseEnter={onMouseLeaveHandler} onMouseLeave={onMouseEnterHandler}>
-            <div className={`libernote-editor-main libernote-editor-close`}>
-            </div>
+            <div className={`libernote-editor-main libernote-editor-close`} aria-hidden="true" />
+            <RailTrigger
+                expanded={noteRailExpanded}
+                onToggle={()=>setNoteRailExpanded(value => !value)}
+            />
             <div className='libernote-editor-bottom-middle'>
                 <NoteSetPopover
                     noteSets={noteSets}
@@ -705,15 +709,6 @@ function Editor({rects}) {
                 </Button>
             </div>
             {noteSetNotice && <span className="libernote-note-set-status" role="status">{noteSetNotice}</span>}
-            <button
-                type="button"
-                className={`libernote-note-rail-trigger${noteRailExpanded ? ' libernote-note-rail-trigger-expanded' : ''}`}
-                aria-label={noteRailExpanded ? '收起笔记位置轨道' : '展开笔记位置轨道'}
-                aria-expanded={noteRailExpanded}
-                onClick={()=>setNoteRailExpanded(value => !value)}
-            >
-                {noteRailExpanded ? <CaretDown size={17} weight="bold" /> : <CaretUp size={17} weight="bold" />}
-            </button>
         </div>}
     </>)
 }

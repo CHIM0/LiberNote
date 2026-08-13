@@ -1,44 +1,46 @@
-# Design QA — Comment Accent, Option 3
+# Design QA
 
-## Evidence
+- Source visual truth: `/Users/hongshen/.codex/generated_images/019ff5bf-24bd-7771-8af3-62cbcff73f65/exec-e9ee6667-558a-46d0-942e-8dc9c5de7752.png`
+- Implementation capture: `/tmp/libernote-static-rail-corner-fixed.png`
+- Viewport: 900 × 500 CSS px at device scale factor 1
+- Source pixels: 1619 × 972
+- Implementation pixels: 900 × 500
+- State: desktop, light appearance, note rail collapsed, static trigger at its right-edge anchor
+- Focused implementation evidence: `/tmp/libernote-static-rail-corner-fixed-zoom.png`
 
-- Source visual truth: `/Users/hongshen/.codex/generated_images/019fcc12-b026-7da1-8bfe-6c517d1b3b46/exec-75e095e8-656e-4c41-941a-aa8a71ba4723.png`
-- Source pixels: `853 × 1844`; normalized with center crop/downsample to `390 × 844` at `/Users/hongshen/.codex/visualizations/2026/08/04/019fcc12-b026-7da1-8bfe-6c517d1b3b46/source-option-3-normalized.png`
-- Implementation screenshot: `/Users/hongshen/.codex/visualizations/2026/08/04/019fcc12-b026-7da1-8bfe-6c517d1b3b46/implementation-option-3-v3.png`
-- Implementation pixels / CSS viewport: `390 × 844`, device scale factor `1`
-- State: mobile extension overlay; saved blue element note with non-empty text comment; note preview open
-- Full-view comparison: `/Users/hongshen/.codex/visualizations/2026/08/04/019fcc12-b026-7da1-8bfe-6c517d1b3b46/option-3-comparison-final.png`
-- Focused note comparison: `/Users/hongshen/.codex/visualizations/2026/08/04/019fcc12-b026-7da1-8bfe-6c517d1b3b46/option-3-note-comparison-final.png`
-- Browser verification: production extension build loaded by Playwright Chromium; the primary create-note, edit-comment, open-preview, recolor, reload, navigation, and delete interactions passed. Page runtime errors were asserted empty by the flow.
+## Comparison method
+
+The reference and implementation toolbar regions were compared at matched desktop density. The implementation intentionally keeps the product's existing 190 × 58 toolbar footprint instead of adopting the concept image's enlarged proportions; silhouette, edge position, curvature, visual hierarchy, and control alignment were checked in the full-page and focused captures.
+
+## Required fidelity surfaces
+
+- Typography: unchanged from the existing injected toolbar.
+- Spacing and layout: the trigger rests near the right edge without entering the toolbar's corner radius; the rail remains centered on the trigger when expanded.
+- Shape: the bump and toolbar share one continuous closed surface with a rounded left shoulder and a right shoulder that flows directly into the toolbar's outer corner.
+- Color and effects: the liquid surface reuses the toolbar's light and dark gradients, border treatment, highlight, and elevation.
+- Assets: the caret remains the existing Phosphor icon; no substitute text symbol or raster placeholder was introduced.
+- Copy and accessibility: existing Chinese accessible labels and `aria-expanded` behavior are preserved.
+
+## Interaction verification
+
+- Pointer movement does not move or deform the bump.
+- The arrow remains fixed at the 144 px anchor.
+- The raised bump uses mirrored control points around the 144 px arrow center and ends exactly where the original 20 px top-right corner begins.
+- Hover keeps the button surface transparent: the up arrow bounces upward and the down arrow bounces downward.
+- Expanding and collapsing the rail preserves trigger and track alignment.
+- Light and dark appearances both preserve the continuous silhouette.
+
+## Comparison history
+
+1. Early concepts placed a separate raised button above the toolbar, which made the shoulder connection appear detached.
+2. The selected direction moved the trigger toward the right edge and treated the bump as part of the toolbar surface.
+3. Pointer-follow deformation was removed after hands-on review. The final implementation uses a fixed continuous shape and broad cubic shoulders while retaining the existing compact toolbar dimensions.
 
 ## Findings
 
-No actionable P0, P1, or P2 differences remain for the selected comment-indicator concept.
-
-- Fonts and typography: the implementation preserves the host page and existing LiberNote typography and copy. The design change introduces no type.
-- Spacing and layout rhythm: the accent stays on the top border, scales to 13% of the selected box up to 48 px, and reserves up to 30 px before the right edge so it remains separate from the edit control.
-- Colors and visual tokens: the accent uses the note's existing solid style token; the regular outline retains its quieter opacity.
-- Image quality and asset fidelity: no raster, logo, illustration, or new icon asset is involved. The SVG line remains crisp at device scale factor 1.
-- Copy and content: unchanged from the existing product and the selected reference state.
-- Empty-comment state: automated assertions confirm that element notes and inline range notes do not contain `data-comment-accent` until their comment becomes non-empty.
-- Intentional difference: the implementation retains the host article's original dark border visible beneath the overlay. The generated concept softened that border, but changing host-page presentation was outside the selected indicator-only scope.
-
-## Comparison History
-
-1. First comparison found a P2 fidelity issue: the accent was about half the selected visual's length and ended too close to the edit control. Fixed by changing the segment to a responsive 13% width with a 48 px cap and a responsive right inset. Post-fix evidence: `option-3-comparison-v2.png`.
-2. Focused comparison found a P2 polish issue: centering a 3 px stroke at the SVG's top edge clipped half of its thickness. Fixed by moving the stroke center 1.5 px inward. Post-fix evidence: `option-3-note-comparison-final.png`.
-3. Final full and focused comparisons show the selected placement, length, thickness, color hierarchy, and non-obstructing behavior without remaining P0/P1/P2 findings.
-
-## Implementation Checklist
-
-- [x] Remove the old rounded-square marker.
-- [x] Render no secondary indicator for empty comments.
-- [x] Render a responsive top-edge accent for non-empty comments.
-- [x] Apply the same rule to element and inline range notes.
-- [x] Verify production build, unit tests, browser flows, and final visual comparison.
-
-## Follow-up Polish
-
-No P3 follow-up is required for this scoped change.
+- P0: none.
+- P1: none.
+- P2: none.
+- P3: none requiring a code change. The implementation is more compact than the concept image by design because it preserves the production toolbar footprint.
 
 final result: passed

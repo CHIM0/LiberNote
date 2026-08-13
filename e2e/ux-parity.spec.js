@@ -359,10 +359,12 @@ test('keeps the desktop note editor inside the viewport near the bottom-right ed
 });
 
 test('creates and switches site-scoped note sets from the page toolbar', async () => {
+  const longNoteSetName = 'Agent · React.dev 首页 Review Notes';
   const serviceWorker = context.serviceWorkers()[0];
   await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
   const page = await context.newPage();
   await page.goto(baseUrl);
+  await page.addStyleTag({content:'button { font-size: 24px; }'});
 
   const interactLayer = page.locator('#libernote-interact-layer');
   const toolbar = interactLayer.locator('.libernote-editor');
@@ -373,7 +375,7 @@ test('creates and switches site-scoped note sets from the page toolbar', async (
   const [menuBox, toolbarBox, titleBox, newButtonBox] = await Promise.all([
     noteSetMenu.boundingBox(),
     toolbar.boundingBox(),
-    noteSetMenu.getByText('笔记集', {exact:true}).boundingBox(),
+    noteSetMenu.getByText('切换笔记集', {exact:true}).boundingBox(),
     noteSetMenu.getByRole('menuitem', {name:'新建笔记集'}).boundingBox(),
   ]);
   expect(menuBox.y).toBeLessThan(toolbarBox.y);
@@ -381,18 +383,29 @@ test('creates and switches site-scoped note sets from the page toolbar', async (
   expect(menuBox.y + menuBox.height).toBeLessThan(toolbarBox.y + toolbarBox.height);
   expect(newButtonBox.x).toBeGreaterThan(titleBox.x);
   expect(newButtonBox.width).toBeLessThan(40);
-  if(process.env.LIBERNOTE_DESKTOP_NOTESET_CAPTURE){
-    await page.screenshot({path:process.env.LIBERNOTE_DESKTOP_NOTESET_CAPTURE, animations:'disabled'});
-  }
-  page.once('dialog', dialog => dialog.accept('研究资料'));
+  page.once('dialog', dialog => dialog.accept(longNoteSetName));
   await noteSetMenu.getByRole('menuitem', {name:'新建笔记集'}).click();
-  noteSetTrigger = toolbar.getByRole('button', {name:'笔记集：研究资料'});
+  noteSetTrigger = toolbar.getByRole('button', {name:`笔记集：${longNoteSetName}`});
   await expect(noteSetTrigger).toBeVisible();
   await expect.poll(async () => serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get('ln:active-set:127.0.0.1', result => resolve(result['ln:active-set:127.0.0.1']))))).not.toBe('default');
   await expect(page.locator('#libernote-interact-layer .libernote-note-set-status')).toHaveCount(0);
 
   await noteSetTrigger.click();
   noteSetMenu = interactLayer.getByRole('menu', {name:'笔记集'});
+  const activeSetRow = noteSetMenu.getByRole('menuitemradio', {name:longNoteSetName});
+  const [activeNameBox, activeCheckBox, activeRowBox, activeRowFontSize] = await Promise.all([
+    activeSetRow.locator('.libernote-note-set-name').boundingBox(),
+    activeSetRow.locator('.libernote-note-set-check-shell').boundingBox(),
+    activeSetRow.boundingBox(),
+    activeSetRow.evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize)),
+  ]);
+  expect(activeNameBox.x + activeNameBox.width).toBeLessThanOrEqual(activeCheckBox.x);
+  expect(activeCheckBox.x + activeCheckBox.width).toBeLessThanOrEqual(activeRowBox.x + activeRowBox.width);
+  expect(activeRowFontSize).toBeLessThanOrEqual(12);
+  await expect(activeSetRow.locator('.libernote-note-set-name')).toHaveCSS('text-overflow', 'ellipsis');
+  if(process.env.LIBERNOTE_DESKTOP_NOTESET_CAPTURE){
+    await page.screenshot({path:process.env.LIBERNOTE_DESKTOP_NOTESET_CAPTURE, animations:'disabled'});
+  }
   const defaultSet = noteSetMenu.getByRole('menuitemradio', {name:'默认'});
   await defaultSet.click();
   await expect(defaultSet).toHaveClass(/libernote-note-set-activating/);
@@ -1340,15 +1353,19 @@ test('uses the page rail to jump and previews note text without selection mode',
   }, notes);
 
   const page = await context.newPage();
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
   await page.setViewportSize({width:900, height:500});
   await page.goto(baseUrl);
   const interactLayer = page.locator('#libernote-interact-layer');
   const toolbar = interactLayer.locator('.libernote-editor-bottom-middle');
   const mountButton = toolbar.locator('.libernote-button:has(.libernote-mount-summary)');
   const railButton = interactLayer.locator('.libernote-note-rail-trigger');
+  const liquidSurface = interactLayer.locator('.libernote-editor-liquid-surface');
   await expect(mountButton).toHaveCount(1);
   expect(await mountButton.evaluate(button => button === button.parentElement.lastElementChild)).toBe(true);
   await expect(mountButton.locator('.libernote-mount-count')).toHaveText('5/5');
+  await expect(liquidSurface).toHaveAttribute('data-rail-trigger-model', 'toolbar-edge-static-bump');
   if(process.env.LIBERNOTE_RAIL_COLLAPSED_CAPTURE){
     await page.screenshot({path:process.env.LIBERNOTE_RAIL_COLLAPSED_CAPTURE, animations:'disabled'});
   }
@@ -1729,6 +1746,34 @@ test('uses the page rail to jump and previews note text without selection mode',
   await page.reload();
   await interactLayer.locator('.libernote-note-rail-trigger').click();
   await expect(rail.locator('.libernote-note-rail-track')).toHaveAttribute('data-scale-magnification', '1.000');
+  expect(pageErrors).toEqual([]);
+});
+
+test('keeps the static rail trigger fixed during pointer movement', async () => {
+  const page = await context.newPage();
+  await page.goto(baseUrl);
+
+  const toolbar = page.locator('#libernote-interact-layer .libernote-editor');
+  const liquidSurface = toolbar.locator('.libernote-editor-liquid-surface');
+  const railButton = toolbar.locator('.libernote-note-rail-trigger');
+  const toolbarBox = await toolbar.boundingBox();
+  const [surfacePath, buttonBox] = await Promise.all([
+    liquidSurface.locator('.libernote-toolbar-liquid-fill').getAttribute('d'),
+    railButton.boundingBox(),
+  ]);
+  expect(surfacePath).toContain('H 118 C 131 24 131 9 144 9 C 157 9 157 24 170 24 Q 190 24 190 44');
+  await expect(railButton.locator('svg')).toHaveAttribute('width', '14');
+  await page.mouse.move(toolbarBox.x + 118, toolbarBox.y + 2);
+  await page.waitForTimeout(120);
+  await expect(liquidSurface.locator('.libernote-toolbar-liquid-fill')).toHaveAttribute('d', surfacePath);
+  expect(await railButton.boundingBox()).toEqual(buttonBox);
+  await railButton.hover();
+  await expect(railButton).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await expect(railButton.locator('svg')).toHaveCSS('animation-name', 'libernote-rail-icon-bounce-up');
+  await railButton.click();
+  await page.mouse.move(toolbarBox.x - 20, toolbarBox.y - 20);
+  await railButton.hover();
+  await expect(railButton.locator('svg')).toHaveCSS('animation-name', 'libernote-rail-icon-bounce-down');
 });
 
 test('opens overlapping markers in a non-scrolling child rail and isolates element preselection', async () => {
