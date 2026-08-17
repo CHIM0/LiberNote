@@ -1,5 +1,12 @@
 const CopyPlugin = require('copy-webpack-plugin');
-module.exports = {
+const webpack = require('webpack');
+const {manifestCopyTransform, BASE_MANIFEST_PATH} = require('./manifest');
+const {normalizeTarget} = require('./targets');
+
+function createCommonConfig(options = {}) {
+    const target = normalizeTarget(options.target);
+
+    return {
     // 入口文件位置
     entry:{
         content: './src/content/index.js', //注入页面的contentjs
@@ -49,15 +56,26 @@ module.exports = {
         ]
     },
     plugins: [
+        new webpack.DefinePlugin({
+            __LIBERNOTE_TARGET__: JSON.stringify(target),
+        }),
         new CopyPlugin({
             patterns: [
-                {from: "./src/manifest.json", to: "manifest.json"},
                 {
-                    from: "./src/static/images",
-                    to: "images",
+                    from: BASE_MANIFEST_PATH,
+                    to: 'manifest.json',
+                    transform: manifestCopyTransform(target),
+                },
+                {
+                    from: './src/static/images',
+                    to: 'images',
                     globOptions: {ignore: ['**/.DS_Store']},
                 },
             ]
         }),
     ],
+    };
 }
+
+module.exports = createCommonConfig;
+module.exports.createCommonConfig = createCommonConfig;

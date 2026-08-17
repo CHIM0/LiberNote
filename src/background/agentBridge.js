@@ -1,6 +1,7 @@
 import {AgentService} from '../agent/AgentService';
 import {AgentStore} from '../storage/AgentStore';
 import {queueNoteNavigation} from '../domain/noteNavigation';
+import {agentBridge} from '../platform/capabilities';
 import {AgentBridgeClient} from './AgentBridgeClient';
 
 const RECONNECT_ALARM = 'libernote-agent-reconnect';
@@ -77,28 +78,81 @@ const bridgeClient = new AgentBridgeClient({
     dispatch:(method, params) => service.dispatch(method, params),
 });
 
-function syncReconnectAlarm(config) {
+let installed = false;
+let installGeneration = 0;
+let removeStorageListener;
+let removeAlarmListener;
+
+function syncReconnectAlarm(config = {}) {
     if(!globalThis.chrome?.alarms) return;
-    if(config.enabled && config.secret) chrome.alarms.create(RECONNECT_ALARM, {periodInMinutes:0.5});
-    else chrome.alarms.clear(RECONNECT_ALARM);
+    if(config.enabled && config.secret) chrome.alarms.create?.(RECONNECT_ALARM, {periodInMinutes:0.5});
+    else chrome.alarms.clear?.(RECONNECT_ALARM);
 }
 
-async function connectAgentBridge() {
+async function connectAgentBridge(generation = null) {
+    if(!agentBridge) return;
     const config = await AgentStore.getConfig();
+    if(generation !== null && (!installed || generation !== installGeneration)) return;
     syncReconnectAlarm(config);
     await bridgeClient.connect(config);
 }
 
-chrome.storage.onChanged.addListener(changes => {
+function onStorageChanged(changes) {
+    if(!installed) return;
     if(changes[AgentStore.keys.config]){
         const config = changes[AgentStore.keys.config].newValue;
         syncReconnectAlarm(config);
-        bridgeClient.restart(config);
+        bridgeClient.restart(config).catch(() => {});
     }
-});
+}
 
-chrome.alarms?.onAlarm.addListener(alarm => {
-    if(alarm.name === RECONNECT_ALARM) connectAgentBridge();
-});
+function onAlarm(alarm) {
+    if(installed && alarm.name === RECONNECT_ALARM) connectAgentBridge(installGeneration).catch(() => {});
+}
 
-export {connectAgentBridge, service as agentService, bridgeClient};
+/**
+ * Install the Agent bridge's browser listeners and initiate its first
+ * connection. This is deliberately separate from module evaluation so a
+ * platform without the Agent bridge can import the background entrypoint
+ * without installing Agent-specific listeners or touching storage.
+ */
+function installAgentBridge() {
+    if(!agentBridge) return teardownAgentBridge;
+    if(installed) return teardownAgentBridge;
+    installed = true;
+    const generation = ++installGeneration;
+
+    const storageEvent = globalThis.chrome?.storage?.onChanged;
+    if(storageEvent?.addListener){
+        storageEvent.addListener(onStorageChanged);
+        removeStorageListener = () => storageEvent.removeListener?.(onStorageChanged);
+    }
+
+    const alarmEvent = globalThis.chrome?.alarms?.onAlarm;
+    if(alarmEvent?.addListener){
+        alarmEvent.addListener(onAlarm);
+        removeAlarmListener = () => alarmEvent.removeListener?.(onAlarm);
+    }
+
+    connectAgentBridge(generation).catch(() => {});
+    return teardownAgentBridge;
+}
+
+function teardownAgentBridge() {
+    if(!installed) return;
+    installed = false;
+    removeStorageListener?.();
+    removeAlarmListener?.();
+    removeStorageListener = undefined;
+    removeAlarmListener = undefined;
+    if(globalThis.chrome?.alarms) chrome.alarms.clear?.(RECONNECT_ALARM);
+    bridgeClient.stop();
+}
+
+export {
+    connectAgentBridge,
+    installAgentBridge,
+    teardownAgentBridge,
+    service as agentService,
+    bridgeClient,
+};

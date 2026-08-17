@@ -11,7 +11,7 @@ if(!process.env.LIBERNOTE_PAIRING_SECRET) console.error(`[LiberNote] Generated p
 
 const bridge = new LiberNoteBridge({port, secret});
 await bridge.start();
-console.error(`[LiberNote] Waiting for Chrome extension on ws://127.0.0.1:${port}`);
+console.error(`[LiberNote] Waiting for browser extension on ws://127.0.0.1:${port}`);
 
 const server = new McpServer({name:'libernote', version:'0.2.0'});
 const ref = z.object({siteKey:z.string(), setId:z.string(), noteId:z.string()});

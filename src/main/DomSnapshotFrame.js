@@ -1,26 +1,26 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {createSnapshotDocument, isValidDomSnapshot} from '../domain/domSnapshot';
+import {createSnapshotDocument, isValidDomSnapshot, normalizeSnapshotDimension} from '../domain/domSnapshot';
 
 function DomSnapshotFrame({snapshot}) {
     const container = useRef(null);
     const [scale, setScale] = useState(1);
     const source = useMemo(() => createSnapshotDocument(snapshot), [snapshot]);
+    const width = normalizeSnapshotDimension(snapshot?.width);
+    const height = normalizeSnapshotDimension(snapshot?.height);
 
     useEffect(() => {
         if(!isValidDomSnapshot(snapshot) || !container.current) return;
         const updateScale = () => {
-            const availableWidth = container.current?.clientWidth ?? snapshot.width;
-            setScale(Math.min(1, availableWidth / snapshot.width));
+            const availableWidth = container.current?.clientWidth ?? width;
+            setScale(Math.min(1, availableWidth / width));
         };
         updateScale();
         const observer = new ResizeObserver(updateScale);
         observer.observe(container.current);
         return () => observer.disconnect();
-    }, [snapshot]);
+    }, [snapshot, width]);
 
     if(!source) return null;
-    const width = Math.max(1, Math.ceil(snapshot.width));
-    const height = Math.max(1, Math.ceil(snapshot.height));
     return (
         <div
             className="element-note-dom"

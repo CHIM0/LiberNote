@@ -2,6 +2,7 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {NotePencil, PencilSimple, X} from '@phosphor-icons/react';
 import {MARK_COLORS} from './touch';
 import {CommentContent} from '../components/RichTextEditor';
+import {getViewportBounds, subscribeToViewport} from '../domain/viewport';
 
 function targetRect(target) {
     if (target instanceof Range) {
@@ -14,11 +15,15 @@ function targetRect(target) {
 function pinPosition(target) {
     const rect = targetRect(target);
     if (!rect || rect.width <= 0 || rect.height <= 0) return null;
-    if (rect.bottom < 0 || rect.top > window.innerHeight || rect.right < 0 || rect.left > window.innerWidth) return null;
+    const viewport = getViewportBounds(window);
+    if (rect.bottom < viewport.top
+        || rect.top > viewport.bottom
+        || rect.right < viewport.left
+        || rect.left > viewport.right) return null;
 
     return {
-        left: Math.max(8, Math.min(window.innerWidth - 48, rect.right - 20)),
-        top: Math.max(8, Math.min(window.innerHeight - 48, rect.top - 20)),
+        left: Math.max(viewport.left + 8, Math.min(viewport.right - 48, rect.right - 20)),
+        top: Math.max(viewport.top + 8, Math.min(viewport.bottom - 48, rect.top - 20)),
     };
 }
 
@@ -36,10 +41,10 @@ function TouchNotePreview({notes, activeNote, onOpen, onClose, onEdit}) {
             });
         };
         window.addEventListener('scroll', updateLayout, true);
-        window.addEventListener('resize', updateLayout);
+        const unsubscribeViewport = subscribeToViewport(window, updateLayout);
         return () => {
             window.removeEventListener('scroll', updateLayout, true);
-            window.removeEventListener('resize', updateLayout);
+            unsubscribeViewport();
             if (frame !== null) cancelAnimationFrame(frame);
         };
     }, []);

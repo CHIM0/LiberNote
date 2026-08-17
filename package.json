@@ -12,8 +12,24 @@
     "test:e2e": "npm run build && playwright test",
     "record:demo": "node scripts/record-demo.mjs",
     "build": "webpack --config ./config/webpack.prod.js",
+    "build:chrome": "webpack --config ./config/webpack.prod.js --env target=chrome",
+    "build:safari:macos": "webpack --config ./config/webpack.prod.js --env target=safari-macos",
+    "build:safari:ios": "webpack --config ./config/webpack.prod.js --env target=safari-ios",
+    "build:safari": "npm run build:safari:macos && npm run build:safari:ios",
+    "apple:preflight": "node scripts/apple-project.mjs --check",
+    "apple:bootstrap": "npm run build:safari && node scripts/apple-project.mjs",
+    "apple:sync:macos": "node scripts/sync-apple-resources.mjs macos",
+    "apple:sync:ios": "node scripts/sync-apple-resources.mjs ios",
+    "apple:sync": "npm run apple:sync:macos && npm run apple:sync:ios",
+    "build:apple": "npm run build:safari && npm run apple:sync",
+    "test:apple": "node apple/tests/scaffold.mjs",
     "dev": "webpack serve --no-open --config ./config/webpack.dev.js"
   },
+  "browserslist": [
+    "last 2 Chrome versions",
+    "Safari >= 16.4",
+    "iOS >= 16.4"
+  ],
   "author": "CHIMO",
   "license": "ISC",
   "devDependencies": {
@@ -44,6 +60,7 @@
     "@modelcontextprotocol/sdk": "^1.30.0",
     "@phosphor-icons/react": "^2.1.10",
     "events": "^3.3.0",
+    "fflate": "^0.8.3",
     "html2canvas": "^1.4.1",
     "nanoid": "^5.1.6",
     "react": "^18.3.1",

@@ -1,13 +1,38 @@
 // @vitest-environment jsdom
+import {readFileSync} from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import {
     captureDomSnapshot,
     captureDomSnapshotWhenIdle,
     createSnapshotDocument,
     isValidDomSnapshot,
+    normalizeSnapshotDimension,
 } from '../src/domain/domSnapshot';
 
+const notebookStyles = readFileSync('src/main/main.scss', 'utf8');
+
 describe('DOM snapshot module', () => {
+    it('stabilizes only the workspace that contains a DOM snapshot preview', () => {
+        const stableRule = notebookStyles.match(/\.workspace:has\(\.element-note-dom\)\s*\{([^}]*)\}/s)?.[1] ?? '';
+
+        expect(stableRule).toMatch(/animation:\s*none\s*!important/);
+        expect(stableRule).toMatch(/transform:\s*none\s*!important/);
+        expect(notebookStyles).toContain('animation: ln-liquid-arrive .42s var(--ln-flow) both;');
+    });
+
+    it.each([
+        [360, 360],
+        [359.99999, 360],
+        [360.00001, 360],
+        [12.5, 12.5],
+        [0, 1],
+        [-4, 1],
+        [Number.NaN, 1],
+        [Number.POSITIVE_INFINITY, 1],
+    ])('normalizes snapshot dimension %s to %s', (value, expected) => {
+        expect(normalizeSnapshotDimension(value)).toBe(expected);
+    });
+
     it('removes in-SVG annotation markers from saved snapshots', () => {
         document.body.innerHTML = `
             <svg id="chart" viewBox="0 0 20 20">
@@ -85,6 +110,17 @@ describe('DOM snapshot module', () => {
         expect(source).toContain('<strong>Exact DOM</strong>');
         expect(source).not.toContain('pointer-events:none');
         expect(createSnapshotDocument({version: 1})).toBeNull();
+    });
+
+    it('uses the same normalized dimensions for noisy stored snapshots', () => {
+        const source = createSnapshotDocument({
+            version: 1,
+            width: 359.99999,
+            height: 12.5,
+            html: '<section>Stored DOM</section>',
+        });
+
+        expect(source).toContain('width:360px;min-height:12.5px');
     });
 
     it('records the painted ancestor background behind a transparent saved element', () => {

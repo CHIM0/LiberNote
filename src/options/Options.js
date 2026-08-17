@@ -12,6 +12,8 @@ import {
 } from '@phosphor-icons/react';
 import appIcon from '../static/images/icon-128.png';
 import {installMagneticControls} from '../ui/magneticControls';
+import {NotesStorage} from '../utils';
+import {shortcutsPage} from '../platform/capabilities';
 
 const OPTIONS_MAGNETIC_SELECTOR = [
   '.options-shell button',
@@ -24,6 +26,7 @@ function openExtensionPage(path) {
 }
 
 function openShortcuts() {
+  if (!shortcutsPage) return;
   const url = 'chrome://extensions/shortcuts';
   if (globalThis.chrome?.tabs?.create) chrome.tabs.create({url});
   else window.open(url, '_blank', 'noopener,noreferrer');
@@ -36,6 +39,12 @@ function formatBytes(bytes) {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+function formatStorageUsage(usage) {
+  if (!usage) return '正在读取…';
+  const used = formatBytes(usage.usedBytes);
+  return usage.unlimited ? `${used} / 不限制` : `${used} / ${formatBytes(usage.quotaBytes)}`;
+}
+
 function Options() {
   const [storageUsage, setStorageUsage] = useState(null);
 
@@ -45,8 +54,8 @@ function Options() {
   }), []);
 
   useEffect(() => {
-    if (!globalThis.chrome?.storage?.local?.getBytesInUse) return;
-    chrome.storage.local.getBytesInUse(null, bytes => setStorageUsage(bytes));
+    if (!globalThis.chrome?.storage?.local) return;
+    NotesStorage.getStorageUsage().then(setStorageUsage).catch(() => setStorageUsage(null));
   }, []);
 
   return <main className="options-shell">
@@ -72,9 +81,9 @@ function Options() {
           <button className="options-primary" type="button" onClick={() => openExtensionPage('main.html')}>
             <BookOpenText size={20} weight="duotone" />进入笔记库<ArrowRight size={17} weight="bold" />
           </button>
-          <button className="options-secondary" type="button" onClick={openShortcuts}>
+          {shortcutsPage && <button className="options-secondary" type="button" onClick={openShortcuts}>
             <Keyboard size={20} />管理快捷键
-          </button>
+          </button>}
         </div>
       </div>
       <div className="options-orbit" aria-hidden="true">
@@ -100,7 +109,7 @@ function Options() {
         <p>LiberNote 默认使用浏览器本地存储，不需要账户。你可以随时从笔记库导出备份。</p>
         <div className="options-storage">
           <span><Database size={18} /></span>
-          <div><small>当前本地数据</small><strong>{storageUsage === null ? '正在读取…' : formatBytes(storageUsage)}</strong></div>
+          <div><small>当前本地数据</small><strong>{formatStorageUsage(storageUsage)}</strong></div>
           <span className="options-storage-state">仅本机</span>
         </div>
         <button type="button" className="options-text-action" onClick={() => openExtensionPage('main.html')}>

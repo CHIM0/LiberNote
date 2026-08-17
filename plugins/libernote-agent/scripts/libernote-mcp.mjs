@@ -24842,6 +24842,21 @@ var import_websocket_server = __toESM(require_websocket_server(), 1);
 import { randomUUID } from "node:crypto";
 var PROTOCOL_VERSION = 1;
 var PEER_ORIGIN = "libernote-mcp://sidecar";
+var EXTENSION_PROTOCOLS = /* @__PURE__ */ new Set(["chrome-extension:", "safari-web-extension:"]);
+function isBrowserExtensionOrigin(origin) {
+  if (typeof origin !== "string") return false;
+  const schemeSeparator = origin.indexOf("://");
+  if (schemeSeparator < 0 || /[?#]/.test(origin)) return false;
+  let url;
+  try {
+    url = new URL(origin);
+  } catch (_error) {
+    return false;
+  }
+  const normalizedOrigin = origin.replace(/^[^:]+:/, (scheme) => scheme.toLowerCase());
+  const authority = origin.slice(schemeSeparator + 3).split("/")[0];
+  return EXTENSION_PROTOCOLS.has(url.protocol) && url.href === normalizedOrigin && !/%(?![0-9a-f]{2})/i.test(url.hostname) && Boolean(url.hostname) && !url.username && !url.password && !url.port && !authority.includes(":") && !url.pathname && !url.search && !url.hash;
+}
 var LiberNoteBridge = class {
   constructor({ port: port2 = 32145, secret: secret2, timeoutMs = 2e4 } = {}) {
     this.port = Number(port2);
@@ -24869,7 +24884,7 @@ var LiberNoteBridge = class {
     server2.on("connection", (socket, request) => {
       const origin = request.headers.origin ?? "";
       if (origin === PEER_ORIGIN) this.handlePeer(socket);
-      else if (origin.startsWith("chrome-extension://")) this.handleExtension(socket);
+      else if (isBrowserExtensionOrigin(origin)) this.handleExtension(socket);
       else socket.close(1008, "LiberNote client origin required");
     });
     await new Promise((resolve, reject) => {
@@ -25031,7 +25046,7 @@ var port = Number(process.env.LIBERNOTE_BRIDGE_PORT || 32145);
 if (!process.env.LIBERNOTE_PAIRING_SECRET) console.error(`[LiberNote] Generated pairing secret: ${secret}`);
 var bridge = new LiberNoteBridge({ port, secret });
 await bridge.start();
-console.error(`[LiberNote] Waiting for Chrome extension on ws://127.0.0.1:${port}`);
+console.error(`[LiberNote] Waiting for browser extension on ws://127.0.0.1:${port}`);
 var server = new McpServer({ name: "libernote", version: "0.2.0" });
 var ref = external_exports.object({ siteKey: external_exports.string(), setId: external_exports.string(), noteId: external_exports.string() });
 var filters = external_exports.object({

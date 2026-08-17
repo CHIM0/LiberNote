@@ -1,6 +1,7 @@
 import {NotesStorage} from './NotesStorage';
 import {validateBackup} from './backup';
 import {DEFAULT_SET_ID, DEFAULT_SET_NAME, normalizeSiteKey, splitRepresentation} from './schema';
+import {decodeUtf8, gunzipBytes, gzipText} from './compression';
 
 const BACKUP_FORMAT = 'libernote';
 const BACKUP_VERSION = 2;
@@ -19,17 +20,18 @@ function isGzip(bytes) {
 }
 
 async function compressText(text) {
-    if(typeof CompressionStream !== 'function' || typeof Blob.prototype.stream !== 'function') return null;
-    const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+    return gzipText(text);
 }
 
 async function decompressBytes(bytes) {
-    if(typeof DecompressionStream !== 'function' || typeof Blob.prototype.stream !== 'function') throw new Error('当前浏览器无法解压 .libernote 文件');
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-    const output = new Uint8Array(await new Response(stream).arrayBuffer());
+    let output;
+    try{
+        output = await gunzipBytes(bytes);
+    }catch(_error){
+        throw new Error('当前浏览器无法解压 .libernote 文件');
+    }
     if(output.byteLength > MAX_IMPORT_BYTES) throw new Error('解压后的备份超过 25 MB 限制');
-    return new TextDecoder().decode(output);
+    return decodeUtf8(output);
 }
 
 function validateEnvelope(value) {
@@ -169,13 +171,11 @@ const BackupModule = {
         const stamp = new Date().toISOString().replaceAll(':', '-');
         if(format === 'compressed'){
             const compressed = await compressText(json);
-            if(compressed){
-                return {
-                    blob:new Blob([compressed], {type:'application/x-libernote'}),
-                    filename:`LiberNote_${stamp}.libernote`,
-                    envelope,
-                };
-            }
+            return {
+                blob:new Blob([compressed], {type:'application/x-libernote'}),
+                filename:`LiberNote_${stamp}.libernote`,
+                envelope,
+            };
         }
         return {
             blob:new Blob([format === 'json' ? JSON.stringify(envelope, null, 2) : json], {type:'application/json'}),

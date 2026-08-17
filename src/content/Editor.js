@@ -17,6 +17,7 @@ import NoteSetPopover from './NoteSetPopover';
 import RailTrigger from './RailTrigger';
 import {isTouchInput, MARK_COLORS} from './touch';
 import {installMagneticControls} from '../ui/magneticControls';
+import {getViewportBounds, subscribeToViewport} from '../domain/viewport';
 
 const EDITOR_VIEWPORT_PADDING = 8;
 const TEXT_EDITOR_EXIT_MS = 160;
@@ -348,18 +349,19 @@ function Editor({rects}) {
             const textAreaRect = panel.querySelector('.text-area-container')?.getBoundingClientRect() ?? null;
             const textAreaHeight = textAreaRect?.height ?? 0;
             const contentHeight = panelRect.height + textAreaHeight;
+            const viewport = getViewportBounds(window);
             const belowTop = targetRect.bottom - 3;
             const aboveTop = targetRect.top - panelRect.height + 3;
-            const canFitBelow = belowTop + contentHeight <= window.innerHeight - EDITOR_VIEWPORT_PADDING;
-            const canFitAbove = aboveTop - textAreaHeight >= EDITOR_VIEWPORT_PADDING;
-            const spaceAbove = targetRect.top - EDITOR_VIEWPORT_PADDING;
-            const spaceBelow = window.innerHeight - EDITOR_VIEWPORT_PADDING - targetRect.bottom;
+            const canFitBelow = belowTop + contentHeight <= viewport.bottom - EDITOR_VIEWPORT_PADDING;
+            const canFitAbove = aboveTop - textAreaHeight >= viewport.top + EDITOR_VIEWPORT_PADDING;
+            const spaceAbove = targetRect.top - viewport.top - EDITOR_VIEWPORT_PADDING;
+            const spaceBelow = viewport.bottom - EDITOR_VIEWPORT_PADDING - targetRect.bottom;
             const nextPlacement = canFitBelow
                 ? 'below'
                 : (canFitAbove || spaceAbove >= spaceBelow ? 'above' : 'below');
             const top = nextPlacement === 'above'
-                ? Math.max(aboveTop, EDITOR_VIEWPORT_PADDING + textAreaHeight)
-                : Math.min(belowTop, window.innerHeight - EDITOR_VIEWPORT_PADDING - contentHeight);
+                ? Math.max(aboveTop, viewport.top + EDITOR_VIEWPORT_PADDING + textAreaHeight)
+                : Math.min(belowTop, viewport.bottom - EDITOR_VIEWPORT_PADDING - contentHeight);
 
             const textLeftOffset = textAreaRect
                 ? textAreaRect.left - panelRect.left
@@ -369,8 +371,8 @@ function Editor({rects}) {
                 : panelRect.width;
             const left = clamp(
                 targetRect.right - (isSticked ? 230 : 50),
-                EDITOR_VIEWPORT_PADDING - Math.min(0, textLeftOffset),
-                window.innerWidth - EDITOR_VIEWPORT_PADDING - Math.max(panelRect.width, textRightOffset),
+                viewport.left + EDITOR_VIEWPORT_PADDING - Math.min(0, textLeftOffset),
+                viewport.right - EDITOR_VIEWPORT_PADDING - Math.max(panelRect.width, textRightOffset),
             );
 
             setEditorPlacement(previous => previous === nextPlacement ? previous : nextPlacement);
@@ -388,11 +390,11 @@ function Editor({rects}) {
         if(!panel) return undefined;
         const layoutObserver = new MutationObserver(() => window.requestAnimationFrame(repositionEditor));
         layoutObserver.observe(panel, {childList:true});
-        window.addEventListener('resize', repositionEditor);
+        const unsubscribeViewport = subscribeToViewport(window, repositionEditor);
         window.addEventListener('scroll', repositionEditor, true);
         return () => {
             layoutObserver.disconnect();
-            window.removeEventListener('resize', repositionEditor);
+            unsubscribeViewport();
             window.removeEventListener('scroll', repositionEditor, true);
         };
     }, [curSelectedElement, editorPlacement, isSticked, isTextEditorOpen, touchMode]);

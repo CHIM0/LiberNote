@@ -3,6 +3,21 @@ import {randomUUID} from 'node:crypto';
 
 const PROTOCOL_VERSION = 1;
 const PEER_ORIGIN = 'libernote-mcp://sidecar';
+const EXTENSION_PROTOCOLS = new Set(['chrome-extension:', 'safari-web-extension:']);
+
+function isBrowserExtensionOrigin(origin) {
+    if(typeof origin !== 'string') return false;
+    const schemeSeparator = origin.indexOf('://');
+    if(schemeSeparator < 0 || /[?#]/.test(origin)) return false;
+    let url;
+    try { url = new URL(origin); } catch (_error) { return false; }
+    const normalizedOrigin = origin.replace(/^[^:]+:/, scheme => scheme.toLowerCase());
+    const authority = origin.slice(schemeSeparator + 3).split('/')[0];
+    return EXTENSION_PROTOCOLS.has(url.protocol) && url.href === normalizedOrigin &&
+        !/%(?![0-9a-f]{2})/i.test(url.hostname) && Boolean(url.hostname) &&
+        !url.username && !url.password && !url.port && !authority.includes(':') &&
+        !url.pathname && !url.search && !url.hash;
+}
 
 class LiberNoteBridge {
     constructor({port = 32145, secret, timeoutMs = 20000} = {}) {
@@ -33,7 +48,7 @@ class LiberNoteBridge {
         server.on('connection', (socket, request) => {
             const origin = request.headers.origin ?? '';
             if(origin === PEER_ORIGIN) this.handlePeer(socket);
-            else if(origin.startsWith('chrome-extension://')) this.handleExtension(socket);
+            else if(isBrowserExtensionOrigin(origin)) this.handleExtension(socket);
             else socket.close(1008, 'LiberNote client origin required');
         });
         await new Promise((resolve, reject) => {
@@ -182,4 +197,4 @@ class LiberNoteBridge {
     }
 }
 
-export {LiberNoteBridge, PROTOCOL_VERSION, PEER_ORIGIN};
+export {LiberNoteBridge, PROTOCOL_VERSION, PEER_ORIGIN, isBrowserExtensionOrigin};

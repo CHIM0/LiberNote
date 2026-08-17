@@ -809,6 +809,8 @@ $motion: cubic-bezier(.22, 1, .36, 1);
     box-sizing: border-box;
     width: min(340px, calc(100vw - 118px));
     max-height: min(390px, calc(100vh - 32px));
+    max-height: min(390px, calc(100svh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    max-height: min(390px, calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
     overflow: hidden;
     border: 1px solid rgba(49,55,77,.15);
     border-radius: 18px;
@@ -855,6 +857,8 @@ $motion: cubic-bezier(.22, 1, .36, 1);
     right: max(72px, calc(60px + env(safe-area-inset-right)));
     width: min(340px, calc(100vw - 96px));
     max-height: min(430px, calc(100vh - 28px));
+    max-height: min(430px, calc(100svh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    max-height: min(430px, calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
     transform-origin: 100% 50%;
 
     > header{
@@ -1053,6 +1057,8 @@ $motion: cubic-bezier(.22, 1, .36, 1);
     flex-direction: column;
     width: min(232px, calc(100vw - 96px));
     max-height: min(360px, calc(100vh - 26px));
+    max-height: min(360px, calc(100svh - 26px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    max-height: min(360px, calc(100dvh - 26px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
     gap: 8px;
     padding: 8px;
     overflow: hidden;
@@ -1484,6 +1490,8 @@ $motion: cubic-bezier(.22, 1, .36, 1);
 
 .libernote-desktop-note-preview-touch.libernote-desktop-note-preview-editing{
     max-height: min(610px, calc(100vh - 28px));
+    max-height: min(610px, calc(100svh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    max-height: min(610px, calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
 
     > header{ grid-template-columns: auto minmax(0, 1fr) repeat(3, 30px); }
 

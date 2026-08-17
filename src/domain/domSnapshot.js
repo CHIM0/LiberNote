@@ -1,4 +1,5 @@
 const SNAPSHOT_VERSION = 1;
+const SNAPSHOT_DIMENSION_EPSILON = 1e-4;
 const MAX_SNAPSHOT_NODES = 1500;
 const MAX_SNAPSHOT_HTML_LENGTH = 1_500_000;
 const MAX_INTERACTION_CSS_LENGTH = 250_000;
@@ -41,6 +42,16 @@ const CAPTURED_ANIMATION_STYLE_PROPERTIES = [
 ];
 const INTERACTION_PSEUDO_PATTERN = /:(hover|active|focus-visible|focus-within|focus|checked|target|enabled|disabled|indeterminate|valid|invalid)\b/;
 const INTERACTION_PSEUDO_GLOBAL_PATTERN = /:(hover|active|focus-visible|focus-within|focus|checked|target|enabled|disabled|indeterminate|valid|invalid)\b/g;
+
+function normalizeSnapshotDimension(value) {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return 1;
+    const minimum = Math.max(1, numeric);
+    const nearestInteger = Math.round(minimum);
+    return Math.abs(minimum - nearestInteger) <= SNAPSHOT_DIMENSION_EPSILON
+        ? nearestInteger
+        : minimum;
+}
 
 function parseRgbColor(value) {
     const match = String(value ?? '').trim().match(/^rgba?\(([^)]+)\)$/i);
@@ -409,8 +420,8 @@ function captureDomSnapshot(element, {maxNodes = MAX_SNAPSHOT_NODES} = {}) {
     return {
         version: SNAPSHOT_VERSION,
         baseUrl,
-        width: Math.max(1, Math.ceil(rect.width || element.scrollWidth || 1)),
-        height: Math.max(1, Math.ceil(rect.height || element.scrollHeight || 1)),
+        width: normalizeSnapshotDimension(rect.width || element.scrollWidth || 1),
+        height: normalizeSnapshotDimension(rect.height || element.scrollHeight || 1),
         contextBackgroundColor,
         html,
         pseudoCss: pseudoRules.join(''),
@@ -465,8 +476,8 @@ function isValidDomSnapshot(snapshot) {
 
 function createSnapshotDocument(snapshot) {
     if (!isValidDomSnapshot(snapshot)) return null;
-    const width = Math.max(1, Math.ceil(snapshot.width));
-    const height = Math.max(1, Math.ceil(snapshot.height));
+    const width = normalizeSnapshotDimension(snapshot.width);
+    const height = normalizeSnapshotDimension(snapshot.height);
     const pseudoCss = String(snapshot.pseudoCss ?? '').replace(/<\//g, '<\\/');
     const animationCss = String(snapshot.animationCss ?? '').replace(/<\//g, '<\\/');
     const interactionCss = String(snapshot.interactionCss ?? '').replace(/<\//g, '<\\/');
@@ -476,4 +487,10 @@ function createSnapshotDocument(snapshot) {
     return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; font-src data:"><base href="${escapeHtmlAttribute(snapshot.baseUrl ?? '')}"><style>html,body{margin:0;padding:0;width:${width}px;min-height:${height}px;overflow:hidden;background:${contextBackgroundColor}}*,*::before,*::after{caret-color:transparent!important}${pseudoCss}${animationCss}${interactionCss}</style></head><body>${snapshot.html}</body></html>`;
 }
 
-export { captureDomSnapshot, captureDomSnapshotWhenIdle, createSnapshotDocument, isValidDomSnapshot };
+export {
+    captureDomSnapshot,
+    captureDomSnapshotWhenIdle,
+    createSnapshotDocument,
+    isValidDomSnapshot,
+    normalizeSnapshotDimension,
+};

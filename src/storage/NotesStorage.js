@@ -12,6 +12,7 @@ import {
 } from '../chrome/storage';
 import {validateBackup} from './backup';
 import {isSupportedElementAnchor, isSupportedRangeAnchor} from '../domain/anchorSchema';
+import {isSafari} from '../platform/capabilities';
 import {
     SCHEMA_VERSION,
     SCHEMA_KEY,
@@ -490,8 +491,9 @@ const NotesStorage = {
     },
     async getStorageUsage(){
         const usedBytes = await getBytesInUse(null);
-        const quotaBytes = globalThis.chrome?.storage?.local?.QUOTA_BYTES ?? 10 * 1024 * 1024;
-        return {usedBytes, quotaBytes, ratio:quotaBytes ? usedBytes / quotaBytes : 0};
+        const unlimited = isSafari;
+        const quotaBytes = unlimited ? null : globalThis.chrome?.storage?.local?.QUOTA_BYTES ?? 10 * 1024 * 1024;
+        return {usedBytes, quotaBytes, unlimited, ratio:unlimited ? null : quotaBytes ? usedBytes / quotaBytes : 0};
     },
     async getNoteSetUsage(siteKey, setId){
         const pathnames = await this.getPageList(siteKey, setId);

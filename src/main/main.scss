@@ -1845,6 +1845,13 @@ textarea:focus-visible {
   .search-field, .note-row, .glass-button, .icon-button, .library-sidebar nav button, .mobile-bottom-nav button { transition-duration: .01ms; }
 }
 
+/* A DOM snapshot is pixel-compared at attachment time, so its notebook ancestor
+   must not contribute an in-flight transform to the restored preview. */
+.workspace:has(.element-note-dom) {
+  animation: none !important;
+  transform: none !important;
+}
+
 /* Stable geometry lets magnetic displacement and pointer light read as fluid motion. */
 .library-shell{
   .glass-button,

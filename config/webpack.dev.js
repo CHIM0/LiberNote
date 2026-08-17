@@ -1,10 +1,10 @@
 const path = require('path');
 const {merge} = require('webpack-merge');
-const common = require('./webpack.common.js');
+const createCommonConfig = require('./webpack.common.js');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
 const reloadServer = require('./ReloadServer');
 const CompilerGetterPlugin = require('./plugins/CompilerGetterPlugin');
-module.exports = merge(common, {
+module.exports = () => merge(createCommonConfig({target: 'chrome'}), {
     mode: 'development',
     entry:{
         background: ['./src/background/index.js', './src/reload/Background'] //background.js

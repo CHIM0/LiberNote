@@ -1,3 +1,5 @@
+import {gzipText, gunzipText} from './compression';
+
 const SCHEMA_VERSION = 2;
 const SCHEMA_KEY = 'ln:schema-version';
 const SITES_KEY = 'ln:sites';
@@ -58,34 +60,22 @@ function base64ToBytes(value) {
     return Uint8Array.from(binary, character => character.charCodeAt(0));
 }
 
-async function gzip(text) {
-    if(typeof CompressionStream !== 'function' || typeof Blob.prototype.stream !== 'function') return null;
-    const stream = new Blob([text]).stream().pipeThrough(new CompressionStream('gzip'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-
-async function gunzip(bytes) {
-    if(typeof DecompressionStream !== 'function' || typeof Blob.prototype.stream !== 'function') return null;
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-    return new Response(stream).text();
-}
-
 async function encodeRepresentation(representation) {
     if(!representation || Object.keys(representation).length === 0) return null;
     const json = JSON.stringify(representation);
-    const compressed = await gzip(json);
-    return compressed
-        ? {version:1, encoding:'gzip-base64', data:bytesToBase64(compressed)}
-        : {version:1, encoding:'json', data:representation};
+    const compressed = await gzipText(json);
+    return {version:1, encoding:'gzip-base64', data:bytesToBase64(compressed)};
 }
 
 async function decodeRepresentation(record) {
     if(!record) return {};
     if(record.encoding === 'json') return record.data ?? {};
     if(record.encoding === 'gzip-base64'){
-        const text = await gunzip(base64ToBytes(record.data));
-        if(text === null) throw new Error('当前浏览器无法解压笔记预览资源');
-        return JSON.parse(text);
+        try{
+            return JSON.parse(await gunzipText(base64ToBytes(record.data)));
+        }catch(_error){
+            throw new Error('当前浏览器无法解压笔记预览资源');
+        }
     }
     if(typeof record === 'object') return record;
     return {};

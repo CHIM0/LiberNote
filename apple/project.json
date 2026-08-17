@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "appName": "LiberNote",
+  "bundleIdentifier": "com.chim0.LiberNote",
+  "appIconSource": "src/static/images/icon-512.png",
+  "minimumVersions": {
+    "ios": "16.4",
+    "macos": "11.0"
+  },
+  "projectRoot": "apple/Generated",
+  "platforms": {
+    "macos": {
+      "source": ".output/safari/macos",
+      "viewControllerTemplate": "apple/Templates/macos/ViewController.swift"
+    },
+    "ios": {
+      "source": ".output/safari/ios",
+      "viewControllerTemplate": "apple/Templates/ios/ViewController.swift"
+    }
+  }
+}

@@ -1,7 +1,7 @@
 // @vitest-environment node
 import {afterEach, describe, expect, it} from 'vitest';
 import {WebSocket} from 'ws';
-import {LiberNoteBridge, PROTOCOL_VERSION} from '../agent-sidecar/bridge.mjs';
+import {isBrowserExtensionOrigin, LiberNoteBridge, PROTOCOL_VERSION} from '../agent-sidecar/bridge.mjs';
 
 let bridge;
 let extraBridges = [];
@@ -20,6 +20,34 @@ function connect(port, origin = 'chrome-extension://test-id') {
 }
 
 describe('LiberNoteBridge', () => {
+    it.each([
+        'chrome-extension://test-id',
+        'safari-web-extension://opaque-safari-id',
+        'SAFARI-WEB-EXTENSION://case-insensitive-id',
+    ])('accepts a valid browser extension origin: %s', origin => {
+        expect(isBrowserExtensionOrigin(origin)).toBe(true);
+    });
+
+    it.each([
+        'chrome-extension://',
+        'safari-web-extension://',
+        'safari-web-extension:///missing-authority',
+        'https://example.com',
+        'file:///tmp/example',
+        'null',
+        'safari-web-extension.evil://extension-id',
+        'x-safari-web-extension://extension-id',
+        'safari-web-extension://extension-id/path',
+        'safari-web-extension://extension-id?',
+        'safari-web-extension://extension-id#',
+        'safari-web-extension://extension-id:443',
+        'safari-web-extension://%',
+        '',
+        undefined,
+    ])('rejects an invalid browser extension origin: %s', origin => {
+        expect(isBrowserExtensionOrigin(origin)).toBe(false);
+    });
+
     it('authenticates the extension and correlates RPC responses', async() => {
         bridge = new LiberNoteBridge({port:0, secret:'secret', timeoutMs:1000});
         await bridge.start();
@@ -46,7 +74,7 @@ describe('LiberNoteBridge', () => {
         socket.close();
     });
 
-    it('lets multiple MCP processes share one authenticated Chrome bridge port', async() => {
+    it('lets multiple MCP processes share one authenticated browser extension port', async() => {
         bridge = new LiberNoteBridge({port:0, secret:'secret', timeoutMs:1000});
         await bridge.start();
         const peer = new LiberNoteBridge({port:bridge.port, secret:'secret', timeoutMs:1000});
@@ -82,12 +110,39 @@ describe('LiberNoteBridge', () => {
         expect(code).toBe(1008);
     });
 
+    it.each([
+        'safari-web-extension://opaque-safari-id?',
+        'safari-web-extension://opaque-safari-id#',
+    ])('rejects Safari origins with an empty query or fragment delimiter: %s', async origin => {
+        bridge = new LiberNoteBridge({port:0, secret:'secret'});
+        await bridge.start();
+        const socket = await connect(bridge.port, origin);
+        const code = await new Promise(resolve => socket.once('close', resolve));
+        expect(code).toBe(1008);
+    });
+
     it('rejects an invalid pairing secret', async() => {
         bridge = new LiberNoteBridge({port:0, secret:'secret'});
         await bridge.start();
         const socket = await connect(bridge.port);
         socket.send(JSON.stringify({type:'hello', version:PROTOCOL_VERSION, secret:'wrong'}));
         const code = await new Promise(resolve => socket.once('close', resolve));
+        expect(code).toBe(1008);
+    });
+
+    it('authenticates a Safari extension with the pairing secret', async() => {
+        bridge = new LiberNoteBridge({port:0, secret:'secret'});
+        await bridge.start();
+        const socket = await connect(bridge.port, 'safari-web-extension://opaque-safari-id');
+        socket.send(JSON.stringify({type:'hello', version:PROTOCOL_VERSION, secret:'secret'}));
+        const ready = JSON.parse((await new Promise(resolve => socket.once('message', resolve))).toString());
+        expect(ready).toMatchObject({type:'ready', version:PROTOCOL_VERSION});
+        socket.close();
+        await new Promise(resolve => socket.once('close', resolve));
+
+        const invalidSocket = await connect(bridge.port, 'safari-web-extension://opaque-safari-id');
+        invalidSocket.send(JSON.stringify({type:'hello', version:PROTOCOL_VERSION, secret:'wrong'}));
+        const code = await new Promise(resolve => invalidSocket.once('close', resolve));
         expect(code).toBe(1008);
     });
 });

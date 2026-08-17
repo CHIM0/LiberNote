@@ -1,12 +1,16 @@
 const path = require('path');
 const {merge} = require('webpack-merge');
-const common = require('./webpack.common.js');
+const createCommonConfig = require('./webpack.common.js');
+const {normalizeTarget, outputPathForTarget} = require('./targets');
 const HtmlWebpackPlugin = require('html-webpack-plugin'); // 生成html文件
-module.exports = merge(common, {
+module.exports = (env = {}) => {
+    const target = normalizeTarget(env.target);
+
+    return merge(createCommonConfig({target}), {
     mode:'production',
     output: {
         filename: '[name].js',
-        path: path.resolve(__dirname, '../build'),
+        path: outputPathForTarget(target, path.resolve(__dirname, '..')),
         clean: true,
     },
     module: {
@@ -75,4 +79,5 @@ module.exports = merge(common, {
         // },
         minimize:true,
     },
-});
+    });
+};

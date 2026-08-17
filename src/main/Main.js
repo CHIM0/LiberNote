@@ -31,6 +31,7 @@ import {commentToPlainText, sanitizeCommentHtml} from '../domain/richText';
 import {isValidDomSnapshot} from '../domain/domSnapshot';
 import {BackupModule, NoteRepository, NoteSetStore} from '../utils';
 import {ChromeMessage, contentClient} from '../chrome';
+import {agentBridge} from '../platform/capabilities';
 import {installMagneticControls} from '../ui/magneticControls';
 
 const COLORS = {
@@ -301,7 +302,7 @@ function Main() {
   const [notice, setNotice] = useState('');
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
   const [dataDialogOpen, setDataDialogOpen] = useState(false);
-  const [agentDialogOpen, setAgentDialogOpen] = useState(() => window.location.hash.startsWith('#/agent'));
+  const [agentDialogOpen, setAgentDialogOpen] = useState(() => agentBridge && window.location.hash.startsWith('#/agent'));
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(100);
   const [dataVersion, setDataVersion] = useState(0);
@@ -472,7 +473,7 @@ function Main() {
         </button>)}
       </nav>
       <div className="sidebar-footer">
-        <button type="button" className="sidebar-utility" onClick={() => setAgentDialogOpen(true)}><Robot size={18} />Agent 工作台</button>
+        {agentBridge && <button type="button" className="sidebar-utility" onClick={() => setAgentDialogOpen(true)}><Robot size={18} />Agent 工作台</button>}
         <button type="button" className="sidebar-utility" onClick={() => setDataDialogOpen(true)}><Database size={18} />导入、导出与存储</button>
         {notice && <p role="status">{notice}</p>}
       </div>
@@ -538,7 +539,7 @@ function Main() {
       <button type="button" onClick={() => setDataDialogOpen(true)}><Database size={21} /><span>数据</span></button>
     </nav>
     <DataManagementDialog open={dataDialogOpen} currentSite={site} onClose={() => setDataDialogOpen(false)} onImported={() => setDataVersion(version => version + 1)} />
-    <AgentDialog open={agentDialogOpen} onClose={() => setAgentDialogOpen(false)} onChanged={() => setDataVersion(version => version + 1)} />
+    {agentBridge && <AgentDialog open={agentDialogOpen} onClose={() => setAgentDialogOpen(false)} onChanged={() => setDataVersion(version => version + 1)} />}
   </div>;
 }
 

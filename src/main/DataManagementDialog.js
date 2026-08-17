@@ -1,24 +1,12 @@
 import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {Check, DownloadSimple, UploadSimple, X} from '@phosphor-icons/react';
 import {BackupModule, NoteSetStore, NotesStorage} from '../utils';
+import {triggerDownload} from './download';
 import './data-management.scss';
 
 const refKey = ref => `${ref.siteKey}\u0000${ref.setId ?? ref.sourceSetId}`;
 const DEFAULT_SET_ID = 'default';
 const formatBytes = bytes => bytes == null ? '' : bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KB`;
-
-function triggerDownload({blob, filename}) {
-    const url = URL.createObjectURL(blob);
-    if(globalThis.chrome?.downloads?.download){
-        chrome.downloads.download({url, filename}, () => URL.revokeObjectURL(url));
-        return;
-    }
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = filename;
-    anchor.click();
-    URL.revokeObjectURL(url);
-}
 
 function SetTree({sites, selected, onToggle, onToggleSite, source = false}) {
     return <div className="data-set-tree">
@@ -118,7 +106,7 @@ function DataManagementDialog({open, onClose, onImported, currentSite = null}) {
     const doExport = async format => {
         setBusy(true); setNotice('');
         try{
-            triggerDownload(await BackupModule.createExport({setRefs:selectedSetRefs}, {format}));
+            await triggerDownload(await BackupModule.createExport({setRefs:selectedSetRefs}, {format}));
             setNotice(`已导出 ${selectedSetRefs.length} 个笔记集`);
         }catch(error){ setNotice(`导出失败：${error.message}`); }
         finally{ setBusy(false); }
@@ -154,8 +142,8 @@ function DataManagementDialog({open, onClose, onImported, currentSite = null}) {
 
     return <div className="data-dialog-backdrop" role="presentation" onMouseDown={event => { if(event.target === event.currentTarget) onClose(); }}>
         <section className="data-dialog" role="dialog" aria-modal="true" aria-labelledby="data-dialog-title">
-            <header><div><h2 id="data-dialog-title">数据管理</h2><p>{usage ? `已使用 ${(usage.usedBytes / 1024 / 1024).toFixed(2)} MB / ${(usage.quotaBytes / 1024 / 1024).toFixed(0)} MB` : '正在读取存储用量…'}</p></div><button type="button" aria-label="关闭数据管理" autoFocus onClick={onClose}><X size={19} /></button></header>
-            {usage?.ratio >= .8 && <div className="data-warning">存储用量已超过 80%，建议导出备份并清理不需要的预览资源。</div>}
+            <header><div><h2 id="data-dialog-title">数据管理</h2><p>{usage ? `已使用 ${(usage.usedBytes / 1024 / 1024).toFixed(2)} MB / ${usage.unlimited ? '不限制' : `${(usage.quotaBytes / 1024 / 1024).toFixed(0)} MB`}` : '正在读取存储用量…'}</p></div><button type="button" aria-label="关闭数据管理" autoFocus onClick={onClose}><X size={19} /></button></header>
+            {usage?.unlimited !== true && usage?.ratio >= .8 && <div className="data-warning">存储用量已超过 80%，建议导出备份并清理不需要的预览资源。</div>}
             <div className="data-dialog-columns">
                 <section><h3>导出</h3><p>选择网站和笔记集。默认使用体积更小的 .libernote 格式。</p>
                     <input className="data-search" type="search" value={exportSearch} onChange={event => setExportSearch(event.target.value)} placeholder="搜索网站或笔记集" aria-label="搜索导出范围" />
@@ -192,3 +180,5 @@ function DataManagementDialog({open, onClose, onImported, currentSite = null}) {
 }
 
 export default DataManagementDialog;
+
+export {triggerDownload};

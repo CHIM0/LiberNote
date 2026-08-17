@@ -1,6 +1,6 @@
 # LiberNote
 
-LiberNote 是一款本地优先的 Chrome 扩展，让你直接在网页原文上做笔记：选中一段文字、框住一个元素，写下自己的想法，下次打开同一个页面时，笔记会回到原来的位置。
+LiberNote 是一款本地优先的浏览器扩展，可作为 Chrome 扩展或 Safari Web Extension，让你直接在网页原文上做笔记：选中一段文字、框住一个元素，写下自己的想法，下次打开同一个页面时，笔记会回到原来的位置。
 
 > 当前为功能验证版本：核心的网页批注、笔记恢复、笔记本管理与备份已经可用；云同步、更完善的重定位算法等仍在规划中。
 
@@ -13,7 +13,7 @@ LiberNote 是一款本地优先的 Chrome 扩展，让你直接在网页原文�
 - **笔记自动恢复**：笔记保存在本地，重访页面时自动回到原文位置；前端路由（`pushState`/`replaceState`/hash）变化与 DOM 变化后也会尝试重新定位，适合单页应用。
 - **DOM 快照兜底**：元素笔记会保存经过净化的 DOM 快照，画布、视频、超大子树等无法可靠截图的场景也有可用的页面预览。
 - **笔记本页**：按站点与路径整理笔记，支持全文搜索、按网站/类型/标签/颜色/收藏/挂载状态筛选，可编辑标题、标签、颜色，并可一键跳回原页面定位。
-- **本地优先与隐私**：所有数据存储在浏览器本地（`chrome.storage.local`），支持 JSON 备份导出与导入；扩展仅申请 `storage`、`tabs`、`downloads` 三个最小权限。
+- **本地优先与隐私**：所有数据存储在当前浏览器本地（`chrome.storage.local`），支持 JSON 备份导出与导入；Chrome 构建申请 `storage`、`tabs`、`downloads`、`alarms`，Safari Web Extension 使用 `storage`、`tabs`、`alarms`、`unlimitedStorage`，不申请 `downloads`。Chrome、macOS Safari 与 iOS Safari 之间不会自动同步数据。
 
 ## 演示
 
@@ -45,6 +45,7 @@ LiberNote 是一款本地优先的 Chrome 扩展，让你直接在网页原文�
 - Node.js 22（`>= 20.19` 亦可，见 [.nvmrc](.nvmrc)）
 - npm 10 或更高版本
 - 基于 Chromium 的浏览器（Chrome；Edge 也能安装，可能有兼容问题）
+- Safari Web Extension 的最低版本为 Safari 16.4；Apple 宿主 App 的部署目标为 macOS 11.0 与 iOS/iPadOS 16.4。
 
 ### 从源码构建
 
@@ -54,7 +55,13 @@ npm ci
 npm run build
 ```
 
-构建产物位于 `build` 目录。
+`npm run build`（默认目标）与 `npm run build:chrome` 都生成 Chrome 构建，产物位于 `build` 目录。Safari Web Extension 的两个目标分别使用：
+
+```bash
+npm run build:safari:macos   # .output/safari/macos
+npm run build:safari:ios     # .output/safari/ios
+npm run build:safari         # 依次生成以上两个目录
+```
 
 ### 安装到浏览器
 
@@ -64,6 +71,23 @@ npm run build
 4. 选择本仓库中的 `build` 目录，完成安装。
 
 也可以把 `build` 目录压缩成 zip 分发：解压后按同样的方式加载即可。扩展目前尚未上架应用商店。
+
+### Safari Web Extension
+
+Safari 目标需要一个宿主 App。请先生成两个 Safari Web Extension 资源目录，再运行 Apple 流程：
+
+```bash
+npm run build:safari
+npm run apple:preflight
+npm run apple:bootstrap
+npm run apple:sync
+```
+
+`apple:bootstrap` 使用 Apple 官方 `safari-web-extension-packager` 先创建 macOS 项目，再对生成的单个 `.xcodeproj` 执行 `--rebuild-project`，将 iOS 加入同一个 `apple/Generated` 项目；`apple:sync` 用最新资源更新该项目。已有项目更新资源时也可使用 `npm run build:apple`（构建 Safari 资源并同步）。`apple/Generated` 只会在 `apple:bootstrap` 成功后出现。
+
+需要安装并选中完整 Xcode；仅有 Command Line Tools 时，`apple:preflight`、`apple:bootstrap` 和 `xcodebuild` 无法运行。生成项目后，在 Xcode 打开 `apple/Generated` 下的 `.xcodeproj`，再在 Safari 设置中启用扩展，并为要使用的站点授予网站访问权限：macOS Safari 在「Safari → 设置 → 扩展」中操作，iOS/iPadOS 在「设置 → Apps → Safari → 扩展」中操作。模拟器运行不需要 Apple Developer Program 的分发注册；在实体 iOS/iPadOS 设备上运行需要 Apple Developer Program 与签名配置。
+
+当前验证未运行 `xcodebuild`；`npm run test:apple` 只检查脚手架约束，不能替代原生项目构建或真机验证。Safari Web Extension 的批注、笔记本、页面定位、导入与导出面向 macOS 与 iOS 两个目标；macOS Safari 保留本地 Agent sidecar，iOS 会隐藏/禁用 Agent。
 
 ### 开发模式
 
@@ -94,7 +118,7 @@ npm run record:demo   # 重新录制桌面端/移动端演示 GIF（需要本机
 
 ## Agent 与 MCP
 
-LiberNote 可以通过本地 MCP sidecar 连接 Codex 或其他支持 stdio MCP 的桌面 Agent。笔记仍只保存在 `chrome.storage.local`；sidecar 只在 `127.0.0.1` 上转发实时请求。
+Chrome 与 macOS Safari 可以通过本地 MCP sidecar 连接 Codex 或其他支持 stdio MCP 的桌面 Agent。笔记仍只保存在 `chrome.storage.local`；sidecar 只在 `127.0.0.1` 上转发实时请求，iOS Safari 不提供 Agent。
 
 ```bash
 LIBERNOTE_PAIRING_SECRET="替换为本机随机密钥" npm run agent:mcp
@@ -102,7 +126,7 @@ LIBERNOTE_PAIRING_SECRET="替换为本机随机密钥" npm run agent:mcp
 
 然后打开 LiberNote 笔记本页的“Agent 工作台”，填写相同的配对密钥和 sidecar 输出的端口（默认 `32145`），启用连接。若不提供 `LIBERNOTE_PAIRING_SECRET`，sidecar 会在标准错误输出中生成一枚临时密钥。
 
-MCP 提供笔记检索、来源定位、直接新增笔记、带预览的既有笔记变更和任务级证据采集。读取与新增笔记不需要批准；开放式网页研究会把最终采用的文本或元素证据直接标注到 Chrome 页面，并为每条证据写入其如何影响结论的简短笔记。修改或移动既有笔记仍必须先在 Agent 工作台批准，MCP 不提供正式笔记删除；找不到唯一原文位置的采集会保留在待锚定收件箱。可安装插件包位于 `plugins/libernote-agent`，其中包含 `libernote-research` Skill 和本地 MCP 配置。
+MCP 提供笔记检索、来源定位、直接新增笔记、带预览的既有笔记变更和任务级证据采集。读取与新增笔记不需要批准；开放式网页研究会把最终采用的文本或元素证据直接标注到当前浏览器页面，并为每条证据写入其如何影响结论的简短笔记。修改或移动既有笔记仍必须先在 Agent 工作台批准，MCP 不提供正式笔记删除；找不到唯一原文位置的采集会保留在待锚定收件箱。可安装插件包位于 `plugins/libernote-agent`，其中包含 `libernote-research` Skill 和本地 MCP 配置。
 
 ## 技术概览
 

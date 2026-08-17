@@ -1,0 +1,28 @@
+import { strict as assert } from 'node:assert';
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const config = JSON.parse(readFileSync(resolve(repo, 'apple/project.json'), 'utf8'));
+assert.equal(config.minimumVersions.macos, '11.0');
+assert.equal(config.minimumVersions.ios, '16.4');
+const validate = spawnSync(process.execPath, ['scripts/validate-apple-scaffold.mjs'], { cwd: repo, encoding: 'utf8' });
+assert.equal(validate.status, 0, validate.stderr);
+const preflight = spawnSync(process.execPath, ['scripts/apple-project.mjs', '--check'], { cwd: repo, encoding: 'utf8' });
+assert.notEqual(preflight.status, 0, 'Command Line Tools-only host must fail preflight');
+assert.match(preflight.stderr, /full Xcode is required/);
+assert.match(preflight.stderr, /safari-web-extension-packager/);
+const dryRun = spawnSync(process.execPath, ['scripts/apple-project.mjs', '--dry-run'], { cwd: repo, encoding: 'utf8' });
+assert.equal(dryRun.status, 0, dryRun.stderr);
+const commands = dryRun.stdout.trim().split('\n');
+assert.equal(commands.length, 2, 'combined bootstrap must issue create then rebuild commands');
+assert.match(commands[0], /\.output\/safari\/macos/);
+assert.match(commands[0], /--project-location/);
+assert.match(commands[0], /--copy-resources/);
+assert.doesNotMatch(commands[0], /\.output\/safari\/ios/);
+assert.match(commands[1], /--rebuild-project/);
+assert.doesNotMatch(commands[1], /\.output\/safari\/(macos|ios)/);
+assert.doesNotMatch(commands[1], /--ios-only/);
+console.log('Apple scaffold tests passed.');

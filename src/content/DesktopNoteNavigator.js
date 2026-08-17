@@ -27,6 +27,7 @@ import {
     viewportDocumentRange,
     zoomGlobalRail,
 } from '../domain/notePosition';
+import {getViewportBounds, subscribeToViewport} from '../domain/viewport';
 import {MARK_COLORS} from './touch';
 
 const PREVIEW_DELAY = 260;
@@ -59,12 +60,12 @@ function containsPoint(rect, x, y, padding = 4) {
         && y <= rect.bottom + padding;
 }
 
-function targetIsInViewport(target) {
+function targetIsInViewport(target, viewport = getViewportBounds(window)) {
     return targetRects(target).some(rect => (
-        rect.bottom > 0
-        && rect.top < window.innerHeight
-        && rect.right > 0
-        && rect.left < window.innerWidth
+        rect.bottom > viewport.top
+        && rect.top < viewport.bottom
+        && rect.right > viewport.left
+        && rect.left < viewport.right
     ));
 }
 
@@ -127,21 +128,22 @@ function DesktopNoteNavigator({
     const previewDrag = useRef(null);
     const previewVisibilityGrace = useRef(new Map());
     const previewVisibilityTimer = useRef(null);
+    const viewportBounds = useMemo(() => getViewportBounds(window), [layoutVersion]);
 
     const locatedNotes = useMemo(() => {
         return notes.map(note => ({
             ...note,
             progress:noteProgress(note.target),
-            inViewport:targetIsInViewport(note.target),
+            inViewport:targetIsInViewport(note.target, viewportBounds),
         }));
-    }, [notes, layoutVersion]);
+    }, [notes, layoutVersion, viewportBounds]);
 
     const documentViewport = useMemo(() => viewportDocumentRange(), [layoutVersion]);
     const railMapping = useMemo(
         () => createGlobalRailMapping(railScale, documentViewport),
         [railScale, documentViewport],
     );
-    const fallbackTrackHeight = Math.max(80, window.innerHeight - (unmountedCount > 0 ? 202 : 168));
+    const fallbackTrackHeight = Math.max(80, viewportBounds.height - (unmountedCount > 0 ? 202 : 168));
     const trackHeight = railTrackRef.current?.clientHeight || fallbackTrackHeight;
     const positionedNotes = useMemo(() => locatedNotes.map(note => ({
         ...note,
@@ -386,14 +388,15 @@ function DesktopNoteNavigator({
     };
     const adaptivePreviewPlacement = (note, width, height, occupiedRects = []) => {
         const rightInset = touchMode ? 72 : 82;
+        const viewport = getViewportBounds(window);
         return placePreviewAroundTarget(
             targetRects(note.target),
             {width, height},
             {
-                left:12,
-                top:12,
-                right:Math.max(13, window.innerWidth - rightInset),
-                bottom:Math.max(13, window.innerHeight - 12),
+                left:viewport.left + 12,
+                top:viewport.top + 12,
+                right:Math.max(viewport.left + 13, viewport.right - rightInset),
+                bottom:Math.max(viewport.top + 13, viewport.bottom - 12),
             },
             {
                 preferredSides:touchMode
@@ -457,9 +460,10 @@ function DesktopNoteNavigator({
         const rect = previewNodes.current.get(drag.noteid)?.getBoundingClientRect();
         const width = rect?.width ?? 300;
         const height = rect?.height ?? 180;
+        const viewport = getViewportBounds(window);
         const manualPosition = {
-            left:Math.max(8, Math.min(window.innerWidth - width - 8, drag.startLeft + deltaX)),
-            top:Math.max(8, Math.min(window.innerHeight - height - 8, drag.startTop + deltaY)),
+            left:Math.max(viewport.left + 8, Math.min(viewport.right - width - 8, drag.startLeft + deltaX)),
+            top:Math.max(viewport.top + 8, Math.min(viewport.bottom - height - 8, drag.startTop + deltaY)),
         };
         updatePreviews(current => current.map(preview => preview.noteid === drag.noteid
             ? {...preview, manualPosition}
@@ -651,11 +655,11 @@ function DesktopNoteNavigator({
             : null;
         resizeObserver?.observe(document.documentElement);
         window.addEventListener('scroll', update, true);
-        window.addEventListener('resize', update);
+        const unsubscribeViewport = subscribeToViewport(window, update);
         return () => {
             resizeObserver?.disconnect();
             window.removeEventListener('scroll', update, true);
-            window.removeEventListener('resize', update);
+            unsubscribeViewport();
             if(frame !== null) window.cancelAnimationFrame(frame);
         };
     }, []);
@@ -780,7 +784,7 @@ function DesktopNoteNavigator({
         .sort((left, right) => left.note.progress - right.note.progress)
         .forEach(({preview, note}) => {
             const node = previewNodes.current.get(note.noteid);
-            const width = node?.offsetWidth ?? Math.min(340, window.innerWidth - (touchMode ? 96 : 118));
+            const width = node?.offsetWidth ?? Math.min(340, viewportBounds.width - (touchMode ? 96 : 118));
             const height = node?.offsetHeight ?? (preview.editing ? 430 : 220);
             const placement = adaptivePreviewPlacement(note, width, height, occupiedPreviewRects);
             previewLayouts.set(note.noteid, {left:placement.left, right:'auto', top:placement.top});
@@ -796,7 +800,7 @@ function DesktopNoteNavigator({
     previewModels.filter(({preview}) => preview.detached).forEach(({preview, note}) => {
         previewLayouts.set(note.noteid, preview.manualPosition
             ? {left:preview.manualPosition.left, right:'auto', top:preview.manualPosition.top}
-            : {top:12});
+            : {top:viewportBounds.top + 12});
     });
     const highlightRects = highlightNote ? targetRects(highlightNote.target) : [];
     const dragHighlightActive = previews.some(preview => (
@@ -807,17 +811,17 @@ function DesktopNoteNavigator({
         const rect = targetRects(note.target).find(item => (
             item.width > 0
             && item.height > 0
-            && item.bottom > 0
-            && item.top < window.innerHeight
-            && item.right > 0
-            && item.left < window.innerWidth
+            && item.bottom > viewportBounds.top
+            && item.top < viewportBounds.bottom
+            && item.right > viewportBounds.left
+            && item.left < viewportBounds.right
         ));
         if(!rect) return [];
         return [{
             note,
             position:{
-                left:Math.max(8, Math.min(window.innerWidth - 48, rect.left - 22)),
-                top:Math.max(8, Math.min(window.innerHeight - 48, rect.bottom - 22)),
+                left:Math.max(viewportBounds.left + 8, Math.min(viewportBounds.right - 48, rect.left - 22)),
+                top:Math.max(viewportBounds.top + 8, Math.min(viewportBounds.bottom - 48, rect.bottom - 22)),
             },
         }];
     }) : [];
@@ -840,8 +844,8 @@ function DesktopNoteNavigator({
             ),
         )
         : trackTop;
-    const zoomNoticeTop = Math.max(12, Math.min(
-        window.innerHeight - 24,
+    const zoomNoticeTop = Math.max(viewportBounds.top + 12, Math.min(
+        viewportBounds.bottom - 24,
         (trackRect?.top ?? 72)
             + ((viewportWindow.start + viewportWindow.end) / 2) * (trackRect?.height ?? trackHeight),
     ));

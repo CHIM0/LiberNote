@@ -1,28 +1,23 @@
-chrome.storage.onChanged.addListener(function (changes, namespace) {
-    for (let [key, { oldValue, newValue }] of Object.entries(changes)) {
-      console.log(
-        `Storage key "${key}" in namespace "${namespace}" changed.`,
-        `Old value was "${oldValue}", new value is "${newValue}".`
-      );
-    }
-  });
 import { backgroundClient, createpage } from "../chrome";
+import {agentBridge} from '../platform/capabilities';
 import {
     consumeNoteNavigation,
     queueNoteNavigation,
 } from '../domain/noteNavigation';
-import {agentService, connectAgentBridge} from './agentBridge';
+import {agentService, installAgentBridge} from './agentBridge';
 
-connectAgentBridge();
+if(agentBridge) installAgentBridge();
 chrome.action.onClicked.addListener(() => createpage('main.html'));
-backgroundClient.listen('agent-action', async(message, sendResponse) => {
-    try{
-        const result = await agentService.dispatch(message.params.method, message.params.params);
-        sendResponse({ok:true, result});
-    }catch(error){
-        sendResponse({ok:false, error:error.message});
-    }
-});
+if(agentBridge){
+    backgroundClient.listen('agent-action', async(message, sendResponse) => {
+        try{
+            const result = await agentService.dispatch(message.params.method, message.params.params);
+            sendResponse({ok:true, result});
+        }catch(error){
+            sendResponse({ok:false, error:error.message});
+        }
+    });
+}
 
 backgroundClient.listen('open',(message) => {createpage(message.params.url)});
 backgroundClient.listen('open-note', async(message, sendResponse) => {
