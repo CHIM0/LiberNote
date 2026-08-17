@@ -18,11 +18,32 @@ import "./Animation.scss"
 
 const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 // Keep the in-SVG marker identical to the element marker rendered by ::after content.
-const ELEMENT_MARKER_STROKE_OPACITY = '0.28';
-const ELEMENT_MARKER_STROKE_WIDTH_PX = 1;
-const ELEMENT_MARKER_RADIUS_PX = 10;
-const COMMENT_ACCENT_STROKE_WIDTH_PX = 3;
-const COMMENT_ACCENT_Y_PX = 1.5;
+const ELEMENT_MARKER_STROKE_OPACITY = '0.42';
+const ELEMENT_MARKER_STROKE_WIDTH_PX = 1.25;
+const ELEMENT_MARKER_RADIUS_PX = 12;
+const COMMENT_ACCENT_STROKE_WIDTH_PX = 3.5;
+const COMMENT_ACCENT_Y_PX = 2.25;
+const MARKER_STYLE_NAMES = ['default', 'blue', 'yellow', 'green'];
+
+function markerGradientId(stylename = 'default'){
+    return `libernote-marker-gradient-${MARKER_STYLE_NAMES.includes(stylename) ? stylename : 'default'}`;
+}
+
+function createMarkerDefs({dataUrl = false} = {}){
+    const hash = dataUrl ? '%23' : '#';
+    const gradients = MARKER_STYLE_NAMES.map(stylename => {
+        const color = getSolidStyle(stylename);
+        return `<linearGradient id='${markerGradientId(stylename)}' x1='0' y1='0' x2='1' y2='1'>`
+            + `<stop offset='0' stop-color='white' stop-opacity='.38'/>`
+            + `<stop offset='.28' stop-color='${color}' stop-opacity='.20'/>`
+            + `<stop offset='.72' stop-color='${color}' stop-opacity='.13'/>`
+            + `<stop offset='1' stop-color='${color}' stop-opacity='.24'/></linearGradient>`;
+    }).join('');
+    return {
+        markup:`<defs>${gradients}</defs>`,
+        fill:stylename => `url(${hash}${markerGradientId(stylename)})`,
+    };
+}
 
 function getCommentAccentLayout(width){
     if(!Number.isFinite(width)) return null;
@@ -348,8 +369,7 @@ class Sticker {
             previousRect = nextRect;
             const note = this.elementNotes.get(noteid);
             if(!note || !element.isConnected) return;
-            this.repaintElement(element, noteid, note.comment, note.style);
-            this.layoutCache.delete(getCssSelector(element));
+            this.repaintElement(element, noteid, note.comment, note.style, {animate:false});
         });
         observer.observe(element);
         this.elementResizeWatches.set(noteid, observer);
@@ -448,7 +468,7 @@ class Sticker {
                 if(!svgContent.bounds && previous) return;
                 if(!previous || previous.svg !== svgContent.svg || !this.boundsEqual(previous.bounds, svgContent.bounds)){
                     const style = this.getStyleElement(element);
-                    this.setStyleInner(style, element, svgContent);
+                    this.setStyleInner(style, element, svgContent, {animate:false});
                 }
             }catch(_error){
                 // A stale range or SPA replacement can make one note temporarily unavailable.
@@ -601,7 +621,7 @@ class Sticker {
         }).catch(()=>{});
     }
 
-    async setStyleInner(styleElement, element, svgContent){
+    async setStyleInner(styleElement, element, svgContent, {animate = true} = {}){
         if(this.isSvgElement(element)){
             styleElement.innerHTML = '';
             this.updateSvgMarker(element, this.cssSelectors[getCssSelector(element)]?.elementObj);
@@ -630,7 +650,7 @@ class Sticker {
                 svg: svgContent.svg,
                 bounds: svgContent.bounds,
             });
-            this.animateSticker(element);
+            if(animate) this.animateSticker(element);
             return true;
         }
         const applied = this.setFallbackStyleInner(styleElement, element, svgContent);
@@ -639,7 +659,7 @@ class Sticker {
                 svg: svgContent.svg,
                 bounds: svgContent.bounds,
             });
-            this.animateSticker(element);
+            if(animate) this.animateSticker(element);
         }
         return applied;
     }
@@ -732,12 +752,34 @@ class Sticker {
             group.setAttribute('aria-hidden', 'true');
             group.setAttribute('pointer-events', 'none');
             group.style.cssText = 'display:inline !important;opacity:1 !important;visibility:visible !important;pointer-events:none !important;';
+            const defs = svg.ownerDocument.createElementNS(SVG_NAMESPACE, 'defs');
+            const gradient = svg.ownerDocument.createElementNS(SVG_NAMESPACE, 'linearGradient');
+            const gradientId = `${markerGradientId(elementObj.stylename)}-${noteid}`;
+            gradient.setAttribute('id', gradientId);
+            gradient.setAttribute('x1', '0');
+            gradient.setAttribute('y1', '0');
+            gradient.setAttribute('x2', '1');
+            gradient.setAttribute('y2', '1');
+            [
+                ['0', 'white', '.38'],
+                ['.28', getSolidStyle(elementObj.stylename), '.20'],
+                ['.72', getSolidStyle(elementObj.stylename), '.13'],
+                ['1', getSolidStyle(elementObj.stylename), '.24'],
+            ].forEach(([offset, color, opacity]) => {
+                const stop = svg.ownerDocument.createElementNS(SVG_NAMESPACE, 'stop');
+                stop.setAttribute('offset', offset);
+                stop.setAttribute('stop-color', color);
+                stop.setAttribute('stop-opacity', opacity);
+                gradient.appendChild(stop);
+            });
+            defs.appendChild(gradient);
+            group.appendChild(defs);
             const frame = svg.ownerDocument.createElementNS(SVG_NAMESPACE, 'rect');
             frame.setAttribute('pointer-events', 'none');
             frame.style.cssText = 'display:inline !important;visibility:visible !important;opacity:1 !important;pointer-events:none !important;';
             group.appendChild(frame);
             svg.appendChild(group);
-            marker = {element, svg, group, frame};
+            marker = {element, svg, group, frame, gradient, gradientId};
             this.svgMarkers.set(noteid, marker);
         }
         const {scaleX, scaleY, radiusX, radiusY, strokeWidth, accentStrokeWidth} = getSvgMarkerMetrics(svg);
@@ -747,11 +789,18 @@ class Sticker {
         marker.frame.setAttribute('height', String(localRect.height));
         marker.frame.setAttribute('rx', String(radiusX));
         marker.frame.setAttribute('ry', String(radiusY));
-        marker.frame.setAttribute('fill', getStyle(elementObj.stylename));
+        const solidColor = getSolidStyle(elementObj.stylename);
+        if(marker.gradient){
+            const stops = marker.gradient.querySelectorAll('stop');
+            stops.forEach((stop, index) => {
+                if(index > 0) stop.setAttribute('stop-color', solidColor);
+            });
+        }
+        marker.frame.setAttribute('fill', `url(#${marker.gradientId})`);
         marker.frame.setAttribute('stroke', getSolidStyle(elementObj.stylename));
         marker.frame.setAttribute('stroke-opacity', ELEMENT_MARKER_STROKE_OPACITY);
         marker.frame.setAttribute('stroke-width', String(strokeWidth));
-        marker.frame.style.setProperty('fill', getStyle(elementObj.stylename), 'important');
+        marker.frame.style.setProperty('fill', `url(#${marker.gradientId})`, 'important');
         marker.frame.style.setProperty('stroke', getSolidStyle(elementObj.stylename), 'important');
         marker.frame.style.setProperty('stroke-opacity', ELEMENT_MARKER_STROKE_OPACITY, 'important');
         marker.frame.style.setProperty('rx', `${radiusX}px`, 'important');
@@ -762,10 +811,17 @@ class Sticker {
             : null;
         if(!accentLayout){
             marker.accent?.remove();
+            marker.accentHalo?.remove();
             marker.accent = null;
+            marker.accentHalo = null;
             return;
         }
         if(!marker.accent){
+            marker.accentHalo = svg.ownerDocument.createElementNS(SVG_NAMESPACE, 'line');
+            marker.accentHalo.setAttribute('data-comment-accent-halo', 'true');
+            marker.accentHalo.setAttribute('pointer-events', 'none');
+            marker.accentHalo.style.cssText = 'display:inline !important;visibility:visible !important;opacity:1 !important;pointer-events:none !important;';
+            marker.group.appendChild(marker.accentHalo);
             marker.accent = svg.ownerDocument.createElementNS(SVG_NAMESPACE, 'line');
             marker.accent.setAttribute('data-comment-accent', 'true');
             marker.accent.setAttribute('pointer-events', 'none');
@@ -776,6 +832,14 @@ class Sticker {
         const startX = endX-(accentLayout.width/scaleX);
         const accentY = localRect.top+(COMMENT_ACCENT_Y_PX/scaleY);
         const accentColor = getSolidStyle(elementObj.stylename);
+        marker.accentHalo.setAttribute('x1', String(startX));
+        marker.accentHalo.setAttribute('y1', String(accentY));
+        marker.accentHalo.setAttribute('x2', String(endX));
+        marker.accentHalo.setAttribute('y2', String(accentY));
+        marker.accentHalo.setAttribute('stroke', 'white');
+        marker.accentHalo.setAttribute('stroke-opacity', '.72');
+        marker.accentHalo.setAttribute('stroke-width', String(accentStrokeWidth*2.05));
+        marker.accentHalo.setAttribute('stroke-linecap', 'round');
         marker.accent.setAttribute('x1', String(startX));
         marker.accent.setAttribute('y1', String(accentY));
         marker.accent.setAttribute('x2', String(endX));
@@ -930,7 +994,8 @@ class Sticker {
         for(let entry of rangeEntries){
             svgs = svgs + this.createLocalSvgsUrl(bounds, entry.minrects, entry.stylename, entry.comment ? true : false);
         }
-        const svgUrl = `<svg xmlns='http://www.w3.org/2000/svg' width='${bounds.width}' height='${bounds.height}' fill='black'>${svgs}</svg>`;
+        const defs = createMarkerDefs({dataUrl:true});
+        const svgUrl = `<svg xmlns='http://www.w3.org/2000/svg' width='${bounds.width}' height='${bounds.height}' fill='black'>${defs.markup}${svgs}</svg>`;
         return {
             svg:"data:image/svg+xml;utf8," + svgUrl,
             bounds,
@@ -940,11 +1005,12 @@ class Sticker {
         const x = elementBounds.left - bounds.left;
         const y = elementBounds.top - bounds.top;
         const commentAccent = this.createCommentAccent(x, y, elementBounds.width, stylename, hasComment);
-        return `<rect width='${elementBounds.width}' height='${elementBounds.height}' x='${x}' y='${y}' fill='${getStyle(stylename)}' stroke='${getSolidStyle(stylename)}' stroke-opacity='${ELEMENT_MARKER_STROKE_OPACITY}' stroke-width='${ELEMENT_MARKER_STROKE_WIDTH_PX}' rx='${ELEMENT_MARKER_RADIUS_PX}'/>${commentAccent}`;
+        const fill = createMarkerDefs({dataUrl:true}).fill(stylename);
+        return `<rect width='${elementBounds.width}' height='${elementBounds.height}' x='${x}' y='${y}' fill='${fill}' stroke='${getSolidStyle(stylename)}' stroke-opacity='${ELEMENT_MARKER_STROKE_OPACITY}' stroke-width='${ELEMENT_MARKER_STROKE_WIDTH_PX}' rx='${ELEMENT_MARKER_RADIUS_PX}'/>${commentAccent}`;
     }
     createLocalSvgsUrl(bounds, minrects, stylename="default", hasComment=false){
         const rectsSvg = minrects.reduce((
-            (pre,rect) => pre + `<rect x='${rect.x-bounds.left}' y='${rect.y-bounds.top}' width='${rect.width}' height='${rect.height}' fill='${getStyle(stylename)}' rx='5'></rect>`
+            (pre,rect) => pre + `<rect x='${rect.x-bounds.left}' y='${rect.y-bounds.top}' width='${rect.width}' height='${rect.height}' fill='${createMarkerDefs({dataUrl:true}).fill(stylename)}' stroke='${getSolidStyle(stylename)}' stroke-opacity='.18' stroke-width='.7' rx='6'></rect>`
         ),'')
         const accentRect = minrects.reduce((topmost, rect) => (
             rect.y < topmost.y || (rect.y === topmost.y && rect.x > topmost.x) ? rect : topmost
@@ -995,7 +1061,8 @@ class Sticker {
         for(let range of ranges){
             svgs = svgs + this.createSvgsUrl(shift, range.range, element,range.stylename, range.comment?true:false);
         }
-        let svgUrl = `<svg xmlns='http://www.w3.org/2000/svg' width='${maxWidth}' height='${maxHeight}' fill='black'>${svgs}</svg>`;
+        const defs = createMarkerDefs({dataUrl:true});
+        let svgUrl = `<svg xmlns='http://www.w3.org/2000/svg' width='${maxWidth}' height='${maxHeight}' fill='black'>${defs.markup}${svgs}</svg>`;
         return {
             svg:dataHeader + svgUrl,
             shift:shift
@@ -1006,7 +1073,8 @@ class Sticker {
         const x = 0-shift.X;
         const y = 0-shift.Y;
         const commentAccent = this.createCommentAccent(x, y, shape.width, stylename, hasComment);
-        let svgUrl = `<rect width='${shape.width}' height='${shape.height}' x='${x}' y='${y}' fill='${getStyle(stylename)}' stroke='${getSolidStyle(stylename)}' stroke-opacity='${ELEMENT_MARKER_STROKE_OPACITY}' stroke-width='${ELEMENT_MARKER_STROKE_WIDTH_PX}' rx='${ELEMENT_MARKER_RADIUS_PX}'/>${commentAccent}`;
+        const fill = createMarkerDefs({dataUrl:true}).fill(stylename);
+        let svgUrl = `<rect width='${shape.width}' height='${shape.height}' x='${x}' y='${y}' fill='${fill}' stroke='${getSolidStyle(stylename)}' stroke-opacity='${ELEMENT_MARKER_STROKE_OPACITY}' stroke-width='${ELEMENT_MARKER_STROKE_WIDTH_PX}' rx='${ELEMENT_MARKER_RADIUS_PX}'/>${commentAccent}`;
         return svgUrl;
     }
     createCommentAccent(x, y, width, stylename="default", hasComment=false){
@@ -1016,7 +1084,7 @@ class Sticker {
         const startX = endX-layout.width;
         const accentY = y+COMMENT_ACCENT_Y_PX;
         const color = getSolidStyle(stylename);
-        return `<line data-comment-accent='true' x1='${startX}' y1='${accentY}' x2='${endX}' y2='${accentY}' stroke='${color}' stroke-width='${COMMENT_ACCENT_STROKE_WIDTH_PX}' stroke-linecap='round'/>`;
+        return `<line data-comment-accent-halo='true' x1='${startX}' y1='${accentY}' x2='${endX}' y2='${accentY}' stroke='white' stroke-opacity='.72' stroke-width='${COMMENT_ACCENT_STROKE_WIDTH_PX*2.05}' stroke-linecap='round'/><line data-comment-accent='true' x1='${startX}' y1='${accentY}' x2='${endX}' y2='${accentY}' stroke='${color}' stroke-width='${COMMENT_ACCENT_STROKE_WIDTH_PX}' stroke-linecap='round'/>`;
     }
     // 创建文本框svg
     createSvgsUrl(shift, range, mounted, stylename="default", hasComment=false){
@@ -1027,7 +1095,7 @@ class Sticker {
         let array = [...rects];
         let minrects = mergeAll(array);
         let rectsSvg = Array.prototype.reduce.call(minrects,(
-            (pre,element) => pre + `<rect x='${element.x-shape.x-shift.X}' y='${element.y-shape.y-shift.Y}' width='${element.width}' height='${element.height}' fill='${getStyle(stylename)}' rx='5'></rect>`
+            (pre,element) => pre + `<rect x='${element.x-shape.x-shift.X}' y='${element.y-shape.y-shift.Y}' width='${element.width}' height='${element.height}' fill='${createMarkerDefs({dataUrl:true}).fill(stylename)}' stroke='${getSolidStyle(stylename)}' stroke-opacity='.18' stroke-width='.7' rx='6'></rect>`
         ),'')
         const accentRect = minrects.reduce((topmost, rect) => (
             rect.y < topmost.y || (rect.y === topmost.y && rect.x > topmost.x) ? rect : topmost
@@ -1076,14 +1144,14 @@ class Sticker {
         });
         return nanoID;
     }
-    repaintElement(element, noteid, comment,stylename="default"){
+    repaintElement(element, noteid, comment,stylename="default", {animate = true} = {}){
         let style = this.getStyleElement(element)
         this.cssSelectors[getCssSelector(element)].elementObj = {
             stylename:stylename,
             noteid: noteid,
             comment: comment,
         }
-        this.setStyleInner(style, element, this.createComplexSvg(element));
+        this.setStyleInner(style, element, this.createComplexSvg(element), {animate});
         this.emitNotesChange();
     }
     refreshElement(element, noteid, {comment,stylename}){

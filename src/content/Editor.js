@@ -16,12 +16,53 @@ import DesktopNoteNavigator from './DesktopNoteNavigator';
 import NoteSetPopover from './NoteSetPopover';
 import RailTrigger from './RailTrigger';
 import {isTouchInput, MARK_COLORS} from './touch';
+import {installMagneticControls} from '../ui/magneticControls';
 
 const EDITOR_VIEWPORT_PADDING = 8;
+const TEXT_EDITOR_EXIT_MS = 160;
+const CONTENT_MAGNETIC_SELECTOR = [
+    '#libernote-interact-layer .libernote-editor .libernote-button',
+    '#libernote-interact-layer .libernote-editor .libernote-note-set-trigger',
+    '#libernote-interact-layer .libernote-note-rail > header button',
+    '#libernote-interact-layer .libernote-note-set-popover > header button',
+    '#libernote-interact-layer .libernote-desktop-note-preview > header button',
+    '#libernote-interact-layer .libernote-editor-buttons .libernote-button',
+].join(',');
 
 function clamp(value, min, max){
     if(max < min) return min;
     return Math.min(Math.max(value, min), max);
+}
+
+function TextEditorSurface({open, children, onMouseOver, onMouseMove}) {
+    const [mounted, setMounted] = useState(open);
+    const [phase, setPhase] = useState(open ? 'entering' : 'closed');
+    const surfaceRef = useRef(null);
+
+    useEffect(() => {
+        if(open){
+            setMounted(true);
+            setPhase('entering');
+            return undefined;
+        }
+        if(!mounted) return undefined;
+        if(surfaceRef.current?.contains(document.activeElement)) document.activeElement.blur();
+        setPhase('exiting');
+        const timer = window.setTimeout(() => {
+            setMounted(false);
+            setPhase('closed');
+        }, TEXT_EDITOR_EXIT_MS);
+        return () => window.clearTimeout(timer);
+    }, [open, mounted]);
+
+    if(!mounted) return null;
+    return <div
+        ref={surfaceRef}
+        className={`text-area-container libernote-text-editor-${phase}`}
+        data-editor-phase={phase}
+        onMouseOver={onMouseOver}
+        onMouseMove={onMouseMove}
+    >{children}</div>;
 }
 
     // 创建文本选择框
@@ -163,6 +204,12 @@ function Editor({rects}) {
         setIsTextEditorOpen(isTextEditorOpen?false:true);
         // setIsTextEditorOpen(true);
     }
+    useEffect(() => installMagneticControls({
+        root:document,
+        selector:CONTENT_MAGNETIC_SELECTOR,
+        shellStrength:1.8,
+        iconStrength:4.2,
+    }), []);
     useEffect(()=>{
         let state = touchMode ? false : isopen;
         eventBus.emit('switchElementSelector',{state});
@@ -192,17 +239,6 @@ function Editor({rects}) {
             anyPointer?.removeEventListener?.('change', updateTouchMode);
         };
     }, []);
-    // 防抖
-    let setid;
-    function resizeEventHandler(event){
-        // TODO 清空笔记内容
-        currentSticker()?.closeSticker();
-        clearTimeout(setid);
-        setid = setTimeout(()=>{
-            switchElementSelector(true);
-            currentSticker()?.reloadStick();
-        },500)
-    }
     let changeToRect = (range, noteid)=>{
         if(isopen){
             // 如果是range对象（已经达成目的）则停止触发
@@ -234,11 +270,20 @@ function Editor({rects}) {
         }
     },[isopen])
     useEffect(()=>{
-        window.addEventListener('resize', resizeEventHandler)
+        let selectorRefreshTimer = null;
+        const resizeEventHandler = () => {
+            if(selectorRefreshTimer !== null) window.clearTimeout(selectorRefreshTimer);
+            selectorRefreshTimer = window.setTimeout(() => {
+                selectorRefreshTimer = null;
+                switchElementSelector(true);
+            }, 120);
+        };
+        window.addEventListener('resize', resizeEventHandler);
         return ()=>{
-            window.removeEventListener('resize', resizeEventHandler)
-        }
-    }, [isopen, stickers])
+            window.removeEventListener('resize', resizeEventHandler);
+            if(selectorRefreshTimer !== null) window.clearTimeout(selectorRefreshTimer);
+        };
+    }, [isopen])
     useEffect(()=>{
         const selectedChangeHandler = ({element})=>{
             setCurSelectedElement(element);
@@ -339,9 +384,14 @@ function Editor({rects}) {
         };
 
         repositionEditor();
+        const panel = editorButtons.current;
+        if(!panel) return undefined;
+        const layoutObserver = new MutationObserver(() => window.requestAnimationFrame(repositionEditor));
+        layoutObserver.observe(panel, {childList:true});
         window.addEventListener('resize', repositionEditor);
         window.addEventListener('scroll', repositionEditor, true);
         return () => {
+            layoutObserver.disconnect();
             window.removeEventListener('resize', repositionEditor);
             window.removeEventListener('scroll', repositionEditor, true);
         };
@@ -601,8 +651,11 @@ function Editor({rects}) {
                     top:editorPosition?.top ?? curSelectedElement.getBoundingClientRect().top+curSelectedElement.getBoundingClientRect().height-3,
             }} onMouseOver={stopPropagation} onMouseMove={stopPropagation}>
                     <>
-                        {isTextEditorOpen?
-                            (<div className='text-area-container jumpIn' onMouseOver={stopPropagation} onMouseMove={stopPropagation}>
+                        <TextEditorSurface
+                            open={isTextEditorOpen}
+                            onMouseOver={stopPropagation}
+                            onMouseMove={stopPropagation}
+                        >
                                 <RichTextEditor
                                     value={curComment}
                                     onChange={setCurComment}
@@ -611,8 +664,7 @@ function Editor({rects}) {
                                     placeholder="写下笔记…"
                                     compact={false}
                                 />
-                            </div>):null
-                        }
+                        </TextEditorSurface>
                         {isSticked &&<>
                                 <Button handler={clickdeleteHandler} ariaLabel="删除笔记">
                                     <Trash size={19} />

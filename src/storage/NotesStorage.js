@@ -389,7 +389,7 @@ const NotesStorage = {
             type:'element', noteid:noteId, noteId, siteKey, setId,
             style:style || 'default', comment:comment || '', pic, anchor:metadata.anchor,
             pathname:page.pathname, hostname:siteKey, url:page.href,
-            title:'', tags:[], favorite:false, mountState:metadata.mountState ?? 'unknown',
+            title:metadata.title ?? '', tags:metadata.tags ?? [], favorite:false, mountState:metadata.mountState ?? 'unknown',
             createdAt:timestamp, updatedAt:timestamp,
         };
         if(metadata.domSnapshot) note.domSnapshot = metadata.domSnapshot;
@@ -405,7 +405,7 @@ const NotesStorage = {
             type:'range', noteid:noteId, noteId, siteKey, setId,
             style:style || 'default', comment:comment || '', rangeAnchor:metadata.rangeAnchor,
             pathname:currentPath(), hostname:siteKey, url:globalThis.window.location.href,
-            text:range.toString(), title:'', tags:[], favorite:false,
+            text:range.toString(), title:metadata.title ?? '', tags:metadata.tags ?? [], favorite:false,
             mountState:metadata.mountState ?? 'unknown', createdAt:timestamp, updatedAt:timestamp,
         };
         if(metadata.agentSource) note.agentSource = metadata.agentSource;

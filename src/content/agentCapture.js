@@ -86,6 +86,7 @@ async function createAgentNote(params) {
         const rangeAnchor = captureRangeAnchor(textResult.range);
         note = await NotesStorage.addRangeNote(textResult.range, noteId, params.style ?? 'default', params.comment ?? '', {
             rangeAnchor, mountState:'mounted', setId:params.setId, agentSource:params.agentSource,
+            title:params.title, tags:params.tags,
         });
         targetType = 'range';
     }else if(type !== 'text' && target.elementHint){
@@ -94,6 +95,7 @@ async function createAgentNote(params) {
         const anchor = captureElementAnchor(elementResult.element);
         note = await NotesStorage.addElementNote(elementResult.element, '', noteId, params.style ?? 'default', params.comment ?? '', {
             anchor, mountState:'mounted', setId:params.setId, agentSource:params.agentSource,
+            title:params.title, tags:params.tags,
         });
         targetType = 'element';
         captureDomSnapshotWhenIdle(elementResult.element).then(domSnapshot => (

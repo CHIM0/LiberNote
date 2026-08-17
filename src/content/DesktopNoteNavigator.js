@@ -1,10 +1,11 @@
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {
+    Article,
     ArrowCounterClockwise,
+    Check,
     Crosshair,
     ListBullets,
     Minus,
-    NotePencil,
     PencilSimple,
     Plus,
     PushPin,
@@ -103,8 +104,10 @@ function DesktopNoteNavigator({
     const [zoomNotice, setZoomNotice] = useState('');
     const [openClusterId, setOpenClusterId] = useState(null);
     const openTimer = useRef(null);
+    const pendingOpenNoteId = useRef(null);
     const closeTimer = useRef(null);
     const previewExitTimers = useRef(new Map());
+    const previewExitTokens = useRef(new Map());
     const previewSnapTimers = useRef(new Map());
     const highlightTimer = useRef(null);
     const noticeTimer = useRef(null);
@@ -119,7 +122,7 @@ function DesktopNoteNavigator({
     const clusterButtonRefs = useRef(new Map());
     const focusSubtrackOnOpen = useRef(false);
     const previewsRef = useRef([]);
-    const pendingPreviews = useRef(new Map());
+    const previewAppearanceSequence = useRef(0);
     const previewNodes = useRef(new Map());
     const previewDrag = useRef(null);
     const previewVisibilityGrace = useRef(new Map());
@@ -160,6 +163,7 @@ function DesktopNoteNavigator({
     const clearOpenTimer = () => {
         if(openTimer.current !== null) window.clearTimeout(openTimer.current);
         openTimer.current = null;
+        pendingOpenNoteId.current = null;
     };
     const clearCloseTimer = () => {
         if(closeTimer.current !== null) window.clearTimeout(closeTimer.current);
@@ -175,21 +179,31 @@ function DesktopNoteNavigator({
         const timer = previewExitTimers.current.get(noteid);
         if(timer !== undefined) window.clearTimeout(timer);
         previewExitTimers.current.delete(noteid);
+        previewExitTokens.current.delete(noteid);
     };
     const clearAllPreviewExitTimers = () => {
         previewExitTimers.current.forEach(timer => window.clearTimeout(timer));
         previewExitTimers.current.clear();
+        previewExitTokens.current.clear();
     };
     const commitPreview = (note, source, {editing = false} = {}) => {
         updatePreviews(current => {
             const existing = current.find(preview => preview.noteid === note.noteid);
             if(existing){
+                const restarting = existing.phase === 'exiting';
                 clearPreviewExitTimer(note.noteid);
                 return current.map(preview => preview.noteid === note.noteid
                     ? {
                         ...preview,
                         source,
                         phase:'visible',
+                        ...(restarting ? {
+                            appearanceId:++previewAppearanceSequence.current,
+                            detached:false,
+                            dragging:false,
+                            snapping:false,
+                            manualPosition:null,
+                        } : {}),
                         ...(editing ? {editing:true, draft:note.comment ?? ''} : {}),
                     }
                     : preview);
@@ -198,6 +212,7 @@ function DesktopNoteNavigator({
                 noteid:note.noteid,
                 source,
                 phase:'visible',
+                appearanceId:++previewAppearanceSequence.current,
                 pinned:false,
                 detached:false,
                 dragging:false,
@@ -208,81 +223,105 @@ function DesktopNoteNavigator({
             }];
         });
     };
-    const finishPreviewExit = noteid => {
+    const finishPreviewExit = (noteid, token) => {
+        if(previewExitTokens.current.get(noteid) !== token) return;
+        previewExitTokens.current.delete(noteid);
         previewExitTimers.current.delete(noteid);
         const snapTimer = previewSnapTimers.current.get(noteid);
         if(snapTimer !== undefined) window.clearTimeout(snapTimer);
         previewSnapTimers.current.delete(noteid);
         updatePreviews(current => current.filter(preview => preview.noteid !== noteid));
-        const nextPreview = pendingPreviews.current.get(noteid);
-        pendingPreviews.current.delete(noteid);
-        if(nextPreview && !previewsRef.current.some(preview => !preview.pinned && preview.phase !== 'exiting')){
-            commitPreview(nextPreview.note, nextPreview.source, {editing:nextPreview.editing});
-        }
     };
-    const beginPreviewExit = (noteid, nextPreview = null, {freezePosition = null} = {}) => {
+    const beginPreviewExit = (noteid, {freezePosition = null} = {}) => {
         if(!noteid) return;
         const snapTimer = previewSnapTimers.current.get(noteid);
         if(snapTimer !== undefined) window.clearTimeout(snapTimer);
         previewSnapTimers.current.delete(noteid);
-        if(nextPreview) pendingPreviews.current.set(noteid, nextPreview);
-        else pendingPreviews.current.delete(noteid);
+        const nodeRect = previewNodes.current.get(noteid)?.getBoundingClientRect();
+        const stablePosition = freezePosition ?? (nodeRect ? {left:nodeRect.left, top:nodeRect.top} : null);
         updatePreviews(current => current.map(preview => preview.noteid === noteid
             ? {
                 ...preview,
                 source:null,
                 phase:'exiting',
-                ...(freezePosition ? {detached:true, manualPosition:freezePosition} : {}),
+                ...(stablePosition ? {detached:true, manualPosition:stablePosition} : {}),
             }
             : preview));
         clearPreviewExitTimer(noteid);
+        const token = Symbol(noteid);
+        previewExitTokens.current.set(noteid, token);
         previewExitTimers.current.set(
             noteid,
-            window.setTimeout(() => finishPreviewExit(noteid), PREVIEW_EXIT_DURATION),
+            window.setTimeout(() => finishPreviewExit(noteid, token), PREVIEW_EXIT_DURATION),
         );
     };
     const openPreview = (note, source, delayed = false, {editing = false} = {}) => {
-        clearOpenTimer();
         clearCloseTimer();
         const apply = () => {
             const existing = previewsRef.current.find(preview => preview.noteid === note.noteid);
             if(existing){
                 if(existing.pinned) return;
-                pendingPreviews.current.delete(note.noteid);
+                const otherTransient = [...previewsRef.current].reverse().find(preview => (
+                    !preview.pinned
+                    && preview.phase !== 'exiting'
+                    && preview.noteid !== note.noteid
+                ));
+                if(otherTransient){
+                    if(otherTransient.editing) return;
+                    beginPreviewExit(otherTransient.noteid);
+                }
                 clearPreviewExitTimer(note.noteid);
                 updatePreviews(current => current.map(preview => preview.noteid === note.noteid
                     ? {
                         ...preview,
                         phase:'visible',
                         source,
+                        ...(preview.phase === 'exiting' ? {
+                            appearanceId:++previewAppearanceSequence.current,
+                            detached:false,
+                            dragging:false,
+                            snapping:false,
+                            manualPosition:null,
+                        } : {}),
                         ...(editing ? {editing:true, draft:note.comment ?? ''} : {}),
                     }
                     : preview));
                 return;
             }
-            const transient = previewsRef.current.find(preview => !preview.pinned);
+            const transient = [...previewsRef.current].reverse().find(preview => (
+                !preview.pinned && preview.phase !== 'exiting'
+            ));
             if(transient){
                 if(transient.editing) return;
-                if(transient.phase === 'exiting') pendingPreviews.current.set(transient.noteid, {note, source, editing});
-                else beginPreviewExit(transient.noteid, {note, source, editing});
-                return;
+                beginPreviewExit(transient.noteid);
             }
             commitPreview(note, source, {editing});
         };
-        if(delayed) openTimer.current = window.setTimeout(apply, PREVIEW_DELAY);
-        else apply();
+        if(delayed){
+            if(openTimer.current !== null && pendingOpenNoteId.current === note.noteid) return;
+            clearOpenTimer();
+            pendingOpenNoteId.current = note.noteid;
+            openTimer.current = window.setTimeout(() => {
+                openTimer.current = null;
+                pendingOpenNoteId.current = null;
+                apply();
+            }, PREVIEW_DELAY);
+        }else{
+            clearOpenTimer();
+            apply();
+        }
     };
     const closePreview = (force = false, noteid = null) => {
         clearOpenTimer();
         clearCloseTimer();
         const apply = () => {
             const preview = previewsRef.current.find(item => item.noteid === noteid)
-                ?? [...previewsRef.current].reverse().find(item => !item.pinned);
+                ?? [...previewsRef.current].reverse().find(item => !item.pinned && item.phase !== 'exiting');
             if(!preview || (!force && (preview.pinned || preview.snapping || preview.editing || preview.source === 'locked'))) return;
             const rect = preview.detached
                 ? previewNodes.current.get(preview.noteid)?.getBoundingClientRect()
                 : null;
-            beginPreviewExit(preview.noteid, null, {
+            beginPreviewExit(preview.noteid, {
                 freezePosition:rect ? {left:rect.left, top:rect.top} : null,
             });
         };
@@ -317,7 +356,6 @@ function DesktopNoteNavigator({
         clearOpenTimer();
         clearCloseTimer();
         clearPreviewExitTimer(noteid);
-        pendingPreviews.current.delete(noteid);
         const snapTimer = previewSnapTimers.current.get(noteid);
         if(snapTimer !== undefined) window.clearTimeout(snapTimer);
         previewSnapTimers.current.delete(noteid);
@@ -332,10 +370,12 @@ function DesktopNoteNavigator({
             const note = locatedNotes.find(item => item.noteid === noteid);
             if(!note || !targetIsInViewport(note.target)){
                 const rect = previewNodes.current.get(noteid)?.getBoundingClientRect();
-                beginPreviewExit(noteid, null, {freezePosition:rect ? {left:rect.left, top:rect.top} : preview.manualPosition});
+                beginPreviewExit(noteid, {freezePosition:rect ? {left:rect.left, top:rect.top} : preview.manualPosition});
                 return;
             }
-            const otherTransient = previewsRef.current.find(item => !item.pinned && item.noteid !== noteid);
+            const otherTransient = [...previewsRef.current].reverse().find(item => (
+                !item.pinned && item.phase !== 'exiting' && item.noteid !== noteid
+            ));
             if(otherTransient) beginPreviewExit(otherTransient.noteid);
             updatePreviews(current => current.map(item => item.noteid === noteid
                 ? {...item, pinned:false, detached:false, manualPosition:null, source:'target'}
@@ -571,14 +611,14 @@ function DesktopNoteNavigator({
         clearAllPreviewExitTimers();
         previewSnapTimers.current.forEach(timer => window.clearTimeout(timer));
         previewSnapTimers.current.clear();
-        pendingPreviews.current.clear();
+        previewAppearanceSequence.current = 0;
         updatePreviews([]);
     }, [pageKey]);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         if(previews.length === 0) return undefined;
-        const frame = window.requestAnimationFrame(() => setLayoutVersion(version => version + 1));
-        return () => window.cancelAnimationFrame(frame);
+        setLayoutVersion(version => version + 1);
+        return undefined;
     }, [previews.length]);
 
     useEffect(() => {
@@ -626,23 +666,24 @@ function DesktopNoteNavigator({
             pointerFrame.current = null;
             const point = latestPointer.current;
             if(!point) return;
-            const transient = previewsRef.current.find(preview => !preview.pinned);
+            const transient = [...previewsRef.current].reverse().find(preview => (
+                !preview.pinned && preview.phase !== 'exiting'
+            ));
             if(transient?.source === 'locked') return;
             const note = [...locatedNotes].reverse().find(item => (
                 commentToPlainText(item.comment)
                 && targetRects(item.target).some(rect => containsPoint(rect, point.x, point.y))
             ));
             if(note){
-                if(transient?.noteid !== note.noteid || transient.source === 'target'){
-                    openPreview(note, 'target', transient?.noteid !== note.noteid);
+                if(transient?.noteid === note.noteid && transient.phase === 'visible'){
+                    clearCloseTimer();
+                    if(transient.source !== 'target') openPreview(note, 'target');
+                }else{
+                    openPreview(note, 'target', Boolean(transient && transient.noteid !== note.noteid));
                 }
-            }else if(
-                transient?.phase === 'exiting'
-                && pendingPreviews.current.get(transient.noteid)?.source === 'target'
-            ){
-                pendingPreviews.current.delete(transient.noteid);
-            }else if(transient?.source === 'target'){
-                closePreview();
+            }else{
+                clearOpenTimer();
+                if(transient?.source === 'target') closePreview();
             }
         };
         const onPointerMove = event => {
@@ -663,7 +704,9 @@ function DesktopNoteNavigator({
         if(!touchMode) return undefined;
         const dismissTransientPreview = event => {
             if(event.target?.closest?.('#libernote-interact-layer')) return;
-            const transient = previewsRef.current.find(preview => !preview.pinned);
+            const transient = [...previewsRef.current].reverse().find(preview => (
+                !preview.pinned && preview.phase !== 'exiting'
+            ));
             if(transient) closePreview(false, transient.noteid);
         };
         document.addEventListener('pointerdown', dismissTransientPreview, true);
@@ -705,7 +748,9 @@ function DesktopNoteNavigator({
             if(event.key !== 'Escape') return;
             if(openClusterId) closeCluster();
             else{
-                const preview = [...previewsRef.current].reverse().find(item => !item.pinned)
+                const preview = [...previewsRef.current].reverse().find(item => (
+                    !item.pinned && item.phase !== 'exiting'
+                ))
                     ?? previewsRef.current.at(-1);
                 if(preview) closePreview(true, preview.noteid);
             }
@@ -718,7 +763,6 @@ function DesktopNoteNavigator({
         clearOpenTimer();
         clearCloseTimer();
         clearAllPreviewExitTimers();
-        pendingPreviews.current.clear();
         if(highlightTimer.current !== null) window.clearTimeout(highlightTimer.current);
         if(noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
         if(zoomNoticeTimer.current !== null) window.clearTimeout(zoomNoticeTimer.current);
@@ -962,6 +1006,7 @@ function DesktopNoteNavigator({
             aria-label={`查看笔记：${noteLabel(note)}`}
             aria-expanded={previews.some(preview => preview.noteid === note.noteid)}
             data-noteid={note.noteid}
+            data-preview-trigger-icon="article"
             key={note.noteid}
             style={{...position, '--libernote-note-color':noteColor(note)}}
             onPointerDown={event => event.stopPropagation()}
@@ -972,12 +1017,12 @@ function DesktopNoteNavigator({
             }}
         >
             <span className="libernote-touch-note-pin-visual">
-                <NotePencil size={16} weight="fill" aria-hidden="true" />
+                <Article size={17} weight="bold" aria-hidden="true" />
             </span>
         </button>)}
 
         {previewModels.map(({preview, note}) => <aside
-            key={note.noteid}
+            key={`${note.noteid}:${preview.appearanceId}`}
             ref={element => {
                 if(element) previewNodes.current.set(note.noteid, element);
                 else previewNodes.current.delete(note.noteid);
@@ -987,6 +1032,7 @@ function DesktopNoteNavigator({
             aria-modal={touchMode ? 'false' : undefined}
             aria-label={`笔记预览：${noteLabel(note)}`}
             data-preview-note-id={note.noteid}
+            data-preview-appearance-id={preview.appearanceId}
             data-preview-phase={preview.phase}
             data-preview-pinned={preview.pinned ? 'true' : 'false'}
             data-preview-detached={preview.detached ? 'true' : 'false'}
@@ -1058,6 +1104,12 @@ function DesktopNoteNavigator({
                             aria-label="删除笔记"
                             onClick={() => deleteInlineNote(note)}
                         ><Trash size={18} /></button>
+                        <button
+                            type="button"
+                            className="libernote-preview-inline-confirm"
+                            aria-label="完成编辑"
+                            onClick={() => finishInlineEdit(note)}
+                        ><Check size={19} weight="bold" /><span>完成</span></button>
                     </div>
                 </div>
                 : commentToPlainText(note.comment)

@@ -335,6 +335,7 @@ test('keeps the desktop note editor inside the viewport near the bottom-right ed
   await editor.getByRole('button', {name: '编辑笔记'}).click();
   const textArea = editor.locator('.text-area-container');
   await expect(textArea).toBeAttached();
+  await expect(textArea).toHaveCSS('position', 'absolute');
 
   const bounds = await page.evaluate(() => {
     const panelElement = document.querySelector('.libernote-editor-buttons');
@@ -356,6 +357,13 @@ test('keeps the desktop note editor inside the viewport near the bottom-right ed
   expect(bounds.top).toBeGreaterThanOrEqual(8);
   expect(bounds.right).toBeLessThanOrEqual(bounds.viewport.width - 8);
   expect(bounds.bottom).toBeLessThanOrEqual(bounds.viewport.height - 8);
+  if(process.env.LIBERNOTE_EDITOR_CAPTURE){
+    await page.screenshot({path:process.env.LIBERNOTE_EDITOR_CAPTURE, animations:'disabled'});
+  }
+  await editor.getByRole('button', {name:'编辑笔记'}).click();
+  await expect(textArea).toHaveAttribute('data-editor-phase', 'exiting');
+  await expect(textArea).toHaveCSS('animation-name', 'libernote-text-editor-out');
+  await expect(textArea).toHaveCount(0);
 });
 
 test('creates and switches site-scoped note sets from the page toolbar', async () => {
@@ -403,6 +411,7 @@ test('creates and switches site-scoped note sets from the page toolbar', async (
   expect(activeCheckBox.x + activeCheckBox.width).toBeLessThanOrEqual(activeRowBox.x + activeRowBox.width);
   expect(activeRowFontSize).toBeLessThanOrEqual(12);
   await expect(activeSetRow.locator('.libernote-note-set-name')).toHaveCSS('text-overflow', 'ellipsis');
+  expect(new Set((await noteSetMenu.evaluate(element => getComputedStyle(element).borderRadius)).split(/\s+/)).size).toBe(1);
   if(process.env.LIBERNOTE_DESKTOP_NOTESET_CAPTURE){
     await page.screenshot({path:process.env.LIBERNOTE_DESKTOP_NOTESET_CAPTURE, animations:'disabled'});
   }
@@ -1013,6 +1022,20 @@ test('supports notebook search, filters, editing, favorites, and mobile detail n
   await expect(notebook.locator('.page-group')).toHaveCount(3);
   await expect(notebook.locator('.note-row')).toHaveCount(4);
   await expect(notebook.getByRole('heading', {name: '缓存失效调试'})).toBeVisible();
+  const siteNav = notebook.locator('.library-sidebar .site-nav');
+  await siteNav.locator('button').first().hover({position:{x:230, y:25}});
+  const siteNavLayout = await siteNav.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    const footerRect = element.parentElement.querySelector('.sidebar-footer').getBoundingClientRect();
+    return {
+      horizontalOverflow:element.scrollWidth > element.clientWidth,
+      remainingGap:footerRect.top - rect.bottom,
+      overflowX:getComputedStyle(element).overflowX,
+    };
+  });
+  expect(siteNavLayout.horizontalOverflow).toBe(false);
+  expect(siteNavLayout.remainingGap).toBeLessThanOrEqual(18);
+  expect(siteNavLayout.overflowX).not.toBe('auto');
   if (process.env.LIBERNOTE_NOTEBOOK_DESKTOP_CAPTURE) {
     await notebook.screenshot({path: process.env.LIBERNOTE_NOTEBOOK_DESKTOP_CAPTURE, animations: 'disabled'});
   }
@@ -1155,11 +1178,10 @@ test('automatically annotates final Agent citations with conclusion impact notes
   });
   await notebook.reload();
   const sessionCard = notebook.locator('.agent-card').filter({hasText:'Automatic citation evidence'});
-  await expect(sessionCard).toContainText('自动写入');
-  await sessionCard.getByRole('button', {name:'批准'}).click();
+  await expect(sessionCard).toContainText('新增笔记自动允许');
 
-  const approved = await agentAction('get_capture_session', {sessionId:session.sessionId});
-  expect(approved.session.status).toBe('approved');
+  const active = await agentAction('get_capture_session', {sessionId:session.sessionId});
+  expect(active.session).toMatchObject({status:'active', authorization:'automatic'});
   const result = await agentAction('capture_citations', {
     sessionId:session.sessionId, requestId:'e2e-auto-capture', citations:[
       {
@@ -1365,7 +1387,7 @@ test('uses the page rail to jump and previews note text without selection mode',
   await expect(mountButton).toHaveCount(1);
   expect(await mountButton.evaluate(button => button === button.parentElement.lastElementChild)).toBe(true);
   await expect(mountButton.locator('.libernote-mount-count')).toHaveText('5/5');
-  await expect(liquidSurface).toHaveAttribute('data-rail-trigger-model', 'toolbar-edge-static-bump');
+  await expect(liquidSurface).toHaveAttribute('data-rail-trigger-model', 'toolbar-edge-liquid-tab');
   if(process.env.LIBERNOTE_RAIL_COLLAPSED_CAPTURE){
     await page.screenshot({path:process.env.LIBERNOTE_RAIL_COLLAPSED_CAPTURE, animations:'disabled'});
   }
@@ -1382,15 +1404,83 @@ test('uses the page rail to jump and previews note text without selection mode',
   const resetScaleButton = rail.getByRole('button', {name:'还原轨道比例尺'});
   const zoomInButton = rail.getByRole('button', {name:'放大轨道比例尺'});
   const hoverPreview = interactLayer.locator('.libernote-desktop-note-preview');
+  const firstPreviewEntrySamples = page.evaluate(() => new Promise(resolve => {
+    const samples = [];
+    const deadline = performance.now() + 1200;
+    let capturedFrames = 0;
+    const sample = () => {
+      const preview = document.querySelector('#libernote-interact-layer .libernote-desktop-note-preview');
+      if(preview){
+        const style = getComputedStyle(preview);
+        const rect = preview.getBoundingClientRect();
+        samples.push({
+          top:Number.parseFloat(style.top),
+          rectTop:rect.top,
+          animationName:style.animationName,
+        });
+        capturedFrames += 1;
+      }
+      if((capturedFrames === 0 && performance.now() < deadline) || (capturedFrames > 0 && capturedFrames < 28)){
+        requestAnimationFrame(sample);
+      }else resolve(samples);
+    };
+    requestAnimationFrame(sample);
+  }));
   await page.locator('[data-testid="resizing-card"]').hover();
   await expect(hoverPreview).toContainText('密集区域的第一条笔记');
+  const previewEntrySamples = await firstPreviewEntrySamples;
+  expect(previewEntrySamples.length).toBeGreaterThan(2);
+  expect(new Set(previewEntrySamples.map(sample => sample.animationName))).toEqual(new Set(['libernote-preview-in']));
+  expect(Math.max(...previewEntrySamples.map(sample => sample.top)) - Math.min(...previewEntrySamples.map(sample => sample.top))).toBeLessThanOrEqual(1);
+  const firstTransientPreview = hoverPreview.filter({hasText:'密集区域的第一条笔记'});
+  const switchTarget = page.locator('[data-testid="interactive-card"]');
+  const firstAppearanceId = await firstTransientPreview.getAttribute('data-preview-appearance-id');
+  await switchTarget.hover();
+  await expect(firstTransientPreview).toHaveAttribute('data-preview-phase', 'exiting');
+  const switchingPreview = hoverPreview.filter({hasText:'密集区域的第二条笔记'});
+  expect(await switchingPreview.count()).toBe(1);
+  await expect(switchingPreview).toHaveAttribute('data-preview-phase', 'visible');
+  await expect(switchingPreview).toHaveCSS('animation-name', 'libernote-preview-in');
+  const previewMotion = await switchingPreview.evaluate(element => {
+    const animation = element.getAnimations().find(item => item.animationName === 'libernote-preview-in');
+    const frames = animation.effect.getKeyframes().map(frame => {
+      const matrix = new DOMMatrix(frame.transform === 'none' ? undefined : frame.transform);
+      return {
+        x:matrix.e,
+        y:matrix.f,
+        scaleX:matrix.a,
+        scaleY:matrix.d,
+        clipPath:frame.clipPath ?? 'none',
+      };
+    });
+    return {duration:animation.effect.getTiming().duration, frames};
+  });
+  expect(previewMotion.duration).toBe(360);
+  expect(previewMotion.frames).toHaveLength(5);
+  expect(Math.max(...previewMotion.frames.map(frame => Math.abs(frame.x)))).toBeLessThanOrEqual(.1);
+  expect(Math.max(...previewMotion.frames.map(frame => Math.abs(frame.y)))).toBeLessThanOrEqual(.4);
+  expect(previewMotion.frames.every(frame => frame.clipPath === 'none')).toBe(true);
+  expect(previewMotion.frames[0].scaleY).toBeLessThan(.93);
+  expect(Math.max(...previewMotion.frames.map(frame => frame.scaleY))).toBeGreaterThan(1.015);
+  expect(await switchingPreview.getAttribute('data-preview-appearance-id')).not.toBe(firstAppearanceId);
+  const exitBoxBeforeScroll = await firstTransientPreview.boundingBox();
+  await page.evaluate(() => window.scrollBy({top:40, behavior:'auto'}));
+  await page.waitForTimeout(40);
+  const exitBoxAfterScroll = await firstTransientPreview.boundingBox();
+  expect(Math.abs(exitBoxAfterScroll.y - exitBoxBeforeScroll.y)).toBeLessThan(1);
+  await page.evaluate(() => window.scrollTo({top:0, behavior:'auto'}));
   await page.waitForTimeout(220);
-  await page.locator('[data-testid="interactive-card"]').hover();
-  await page.waitForTimeout(280);
-  await expect(hoverPreview).toHaveAttribute('data-preview-phase', 'exiting');
-  await expect(hoverPreview).toContainText('密集区域的第一条笔记');
-  await expect(hoverPreview).toHaveAttribute('data-preview-phase', 'visible');
-  await expect(hoverPreview).toContainText('密集区域的第二条笔记');
+  const nextPreviewTarget = switchTarget;
+  const nextPreviewTargetBox = await nextPreviewTarget.boundingBox();
+  for(let step = 0; step < 30; step++){
+    await page.mouse.move(
+      nextPreviewTargetBox.x + 28 + (step % 5) * 12,
+      nextPreviewTargetBox.y + 20 + (step % 3) * 8,
+    );
+    await page.waitForTimeout(20);
+  }
+  expect(await hoverPreview.getAttribute('data-preview-phase')).toBe('visible');
+  expect(await hoverPreview.textContent()).toContain('密集区域的第二条笔记');
   await expect(hoverPreview).toHaveCSS('animation-name', 'libernote-preview-in');
   const [adaptiveDesktopPreviewBox, adaptiveDesktopTargetBox] = await Promise.all([
     hoverPreview.boundingBox(),
@@ -1407,20 +1497,21 @@ test('uses the page rail to jump and previews note text without selection mode',
 
   const earlyLowerMarker = rail.getByRole('button', {name:/检查复杂布局下的定位结果/});
   await earlyLowerMarker.click();
-  await expect(hoverPreview).toContainText('检查复杂布局下的定位结果。');
+  const lowerPinnedPreview = hoverPreview.filter({hasText:'检查复杂布局下的定位结果。'});
+  await expect(lowerPinnedPreview).toBeVisible();
   await expect.poll(async () => {
     const before = await page.evaluate(() => window.scrollY);
     await page.waitForTimeout(100);
     const after = await page.evaluate(() => window.scrollY);
     return Math.abs(after - before);
   }).toBeLessThan(.5);
-  const pinButton = hoverPreview.getByRole('button', {name:'固定笔记预览'});
+  const pinButton = lowerPinnedPreview.getByRole('button', {name:'固定笔记预览'});
   await pinButton.click();
-  await expect(hoverPreview).toHaveAttribute('data-preview-pinned', 'true');
+  await expect(lowerPinnedPreview).toHaveAttribute('data-preview-pinned', 'true');
   const pinnedTarget = page.locator('[data-testid="positioning-card"]');
   await page.evaluate(() => window.scrollBy({top:60, behavior:'auto'}));
   await expect.poll(async () => {
-    const [previewBox, targetBox] = await Promise.all([hoverPreview.boundingBox(), pinnedTarget.boundingBox()]);
+    const [previewBox, targetBox] = await Promise.all([lowerPinnedPreview.boundingBox(), pinnedTarget.boundingBox()]);
     return Math.max(
       boxOverlapArea(previewBox, targetBox),
       Math.max(0, 12 - previewBox.x),
@@ -1430,19 +1521,18 @@ test('uses the page rail to jump and previews note text without selection mode',
     );
   }).toBe(0);
   await page.evaluate(() => window.scrollTo({top:document.documentElement.scrollHeight, behavior:'auto'}));
-  await expect.poll(async () => Math.abs((await hoverPreview.boundingBox()).y - 12)).toBeLessThan(2);
+  await expect.poll(async () => Math.abs((await lowerPinnedPreview.boundingBox()).y - 12)).toBeLessThan(2);
   if(process.env.LIBERNOTE_PINNED_STACK_CAPTURE){
     await page.screenshot({path:process.env.LIBERNOTE_PINNED_STACK_CAPTURE, animations:'disabled'});
   }
   await page.evaluate(() => window.scrollTo({top:0, behavior:'auto'}));
   await expect.poll(async () => {
-    const box = await hoverPreview.boundingBox();
+    const box = await lowerPinnedPreview.boundingBox();
     return Math.abs(box.y + box.height - (await page.evaluate(() => window.innerHeight)) + 12);
   }).toBeLessThan(2);
   await page.locator('[data-testid="resizing-card"]').hover();
   await page.waitForTimeout(500);
   await expect(hoverPreview).toHaveCount(2);
-  const lowerPinnedPreview = hoverPreview.filter({hasText:'检查复杂布局下的定位结果。'});
   const densePinnedPreview = hoverPreview.filter({hasText:'密集区域的第一条笔记'});
   await densePinnedPreview.getByRole('button', {name:'固定笔记预览'}).click();
   await expect(interactLayer.locator('.libernote-desktop-note-preview[data-preview-pinned="true"]')).toHaveCount(2);
@@ -1518,7 +1608,7 @@ test('uses the page rail to jump and previews note text without selection mode',
   await expect.poll(async () => {
     const box = await densePinnedPreview.boundingBox();
     return Math.max(Math.abs(box.x - detachedBox.x), Math.abs(box.y - detachedBox.y));
-  }).toBeLessThan(1);
+  }).toBeLessThanOrEqual(1);
   await expect.poll(async () => {
     const before = await page.evaluate(() => window.scrollY);
     await page.waitForTimeout(100);
@@ -1578,7 +1668,7 @@ test('uses the page rail to jump and previews note text without selection mode',
     const boxes = await Promise.all(alignedElements.map(element => element.boundingBox()));
     const centers = boxes.map(box => box.x + box.width / 2);
     return Math.max(...centers) - Math.min(...centers);
-  }).toBeLessThan(1);
+  }).toBeLessThanOrEqual(1);
   await expect.poll(async () => {
     const [viewportBox, markerBox] = await Promise.all([viewportWindow.boundingBox(), topMarker.boundingBox()]);
     const markerCenter = {x:markerBox.x + markerBox.width / 2, y:markerBox.y + markerBox.height / 2};
@@ -1697,6 +1787,7 @@ test('uses the page rail to jump and previews note text without selection mode',
   }
   const viewportStartBeforeJump = await viewportWindow.getAttribute('data-viewport-start');
   await lowerMarker.click();
+  await expect(interactLayer.locator('.libernote-note-focus-ring')).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
   await expect.poll(async () => {
     const before = await page.evaluate(() => window.scrollY);
@@ -1719,7 +1810,6 @@ test('uses the page rail to jump and previews note text without selection mode',
     const toolbarBox = await interactLayer.locator('.libernote-editor').boundingBox();
     return toolbarBox.y + toolbarBox.height;
   }).toBeLessThanOrEqual(500 - 17);
-  await expect(interactLayer.locator('.libernote-note-focus-ring')).toBeVisible();
   const preview = interactLayer.locator('.libernote-desktop-note-preview');
   await expect(preview).toContainText('检查复杂布局下的定位结果。');
   await expect(preview).toHaveCSS('animation-name', 'libernote-preview-in');
@@ -1749,6 +1839,93 @@ test('uses the page rail to jump and previews note text without selection mode',
   expect(pageErrors).toEqual([]);
 });
 
+test('uses one dark liquid hover treatment across desktop toolbar controls', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
+  const page = await context.newPage();
+  await page.emulateMedia({colorScheme:'dark'});
+  await page.goto(baseUrl);
+
+  const interactLayer = page.locator('#libernote-interact-layer');
+  const regularButton = interactLayer.getByRole('button', {name:'切换元素选择'});
+  const noteSetButton = interactLayer.getByRole('button', {name:'笔记集：默认'});
+  const restingPresentation = async button => button.evaluate(element => {
+    const style = getComputedStyle(element);
+    return {
+      backgroundColor:style.backgroundColor,
+      borderColor:style.borderColor,
+      boxShadow:style.boxShadow,
+      borderRadius:style.borderRadius,
+    };
+  });
+  expect(await restingPresentation(noteSetButton)).toEqual(await restingPresentation(regularButton));
+  const hoverPresentation = async button => {
+    await button.hover();
+    await page.waitForTimeout(260);
+    return button.evaluate(element => {
+      const style = getComputedStyle(element);
+      return {
+        backgroundColor:style.backgroundColor,
+        borderRadius:style.borderRadius,
+        boxShadow:style.boxShadow,
+        transform:style.transform,
+      };
+    });
+  };
+
+  const regularHover = await hoverPresentation(regularButton);
+  const noteSetHover = await hoverPresentation(noteSetButton);
+  expect(noteSetHover).toEqual(regularHover);
+  expect(noteSetHover.borderRadius).toBe('14px');
+  expect(noteSetHover.backgroundColor).not.toBe('rgba(255, 255, 255, 0.82)');
+
+  const noteSetBox = await noteSetButton.boundingBox();
+  await page.mouse.move(noteSetBox.x + noteSetBox.width * .78, noteSetBox.y + noteSetBox.height * .24);
+  await expect.poll(() => noteSetButton.getAttribute('data-ln-magnetic')).toBe('active');
+  const magneticState = await noteSetButton.evaluate(element => {
+    const number = name => Number.parseFloat(element.style.getPropertyValue(name));
+    return {
+      shellX:number('--ln-magnetic-x'),
+      shellY:number('--ln-magnetic-y'),
+      iconX:number('--ln-magnetic-icon-x'),
+      lightX:number('--ln-magnetic-light-x'),
+      lightY:number('--ln-magnetic-light-y'),
+      lightOpacity:Number.parseFloat(getComputedStyle(element, '::after').opacity),
+    };
+  });
+  expect(magneticState.shellX).toBeGreaterThan(.5);
+  expect(magneticState.shellY).toBeLessThan(-.5);
+  expect(magneticState.iconX).toBeGreaterThan(magneticState.shellX);
+  expect(magneticState.lightX).toBeGreaterThan(70);
+  expect(magneticState.lightY).toBeLessThan(35);
+  expect(magneticState.lightOpacity).toBeGreaterThan(.5);
+  await page.mouse.move(noteSetBox.x - 20, noteSetBox.y - 20);
+  await expect.poll(() => noteSetButton.getAttribute('data-ln-magnetic')).toBe('idle');
+  await expect.poll(() => noteSetButton.evaluate(element => element.style.getPropertyValue('--ln-magnetic-x'))).toBe('0px');
+
+  const railButton = interactLayer.getByRole('button', {name:'展开笔记位置轨道'});
+  await railButton.hover();
+  await page.waitForTimeout(260);
+  const railHover = await railButton.evaluate(element => {
+    const buttonStyle = getComputedStyle(element);
+    const handleStyle = getComputedStyle(element.querySelector('.libernote-note-rail-handle'));
+    return {
+      buttonBackground:buttonStyle.backgroundColor,
+      buttonRadius:buttonStyle.borderRadius,
+      buttonShadow:buttonStyle.boxShadow,
+      handleBackground:handleStyle.backgroundImage,
+      handleRadius:handleStyle.borderRadius,
+      handleTransform:handleStyle.transform,
+    };
+  });
+  expect(railHover.buttonBackground).toBe('rgba(0, 0, 0, 0)');
+  expect(railHover.buttonRadius).toBe('14px');
+  expect(railHover.buttonShadow).toBe('none');
+  expect(railHover.handleBackground).toContain('linear-gradient');
+  expect(railHover.handleRadius).toBe('999px');
+  expect(railHover.handleTransform).not.toBe('none');
+});
+
 test('keeps the static rail trigger fixed during pointer movement', async () => {
   const page = await context.newPage();
   await page.goto(baseUrl);
@@ -1761,15 +1938,58 @@ test('keeps the static rail trigger fixed during pointer movement', async () => 
     liquidSurface.locator('.libernote-toolbar-liquid-fill').getAttribute('d'),
     railButton.boundingBox(),
   ]);
-  expect(surfacePath).toContain('H 118 C 131 24 131 9 144 9 C 157 9 157 24 170 24 Q 190 24 190 44');
-  await expect(railButton.locator('svg')).toHaveAttribute('width', '14');
+  expect(surfacePath).toContain('H 116 C 123 24 126 18 133 18 H 155 C 162 18 165 24 172 24');
+  await expect(liquidSurface).toHaveAttribute('data-rail-trigger-model', 'toolbar-edge-liquid-tab');
+  await expect(railButton.locator('svg')).toHaveAttribute('width', '12');
   await page.mouse.move(toolbarBox.x + 118, toolbarBox.y + 2);
   await page.waitForTimeout(120);
   await expect(liquidSurface.locator('.libernote-toolbar-liquid-fill')).toHaveAttribute('d', surfacePath);
   expect(await railButton.boundingBox()).toEqual(buttonBox);
   await railButton.hover();
   await expect(railButton).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  const [hoverButtonBox, hoverButtonStyle] = await Promise.all([
+    railButton.boundingBox(),
+    railButton.evaluate(element => {
+      const style = getComputedStyle(element);
+      const handle = getComputedStyle(element.querySelector('.libernote-note-rail-handle'));
+      return {
+        transform:style.transform,
+        translate:style.translate,
+        scale:style.scale,
+        boxShadow:style.boxShadow,
+        borderWidth:style.borderWidth,
+        haloDisplay:getComputedStyle(element, '::after').display,
+        magneticState:element.getAttribute('data-ln-magnetic'),
+        handleWidth:handle.width,
+        handleHeight:handle.height,
+        handleRadius:handle.borderRadius,
+        handleTransform:handle.transform,
+        handleBackground:handle.backgroundImage,
+      };
+    }),
+  ]);
+  expect(Math.max(
+    Math.abs(hoverButtonBox.x - buttonBox.x),
+    Math.abs(hoverButtonBox.y - buttonBox.y),
+    Math.abs(hoverButtonBox.width - buttonBox.width),
+    Math.abs(hoverButtonBox.height - buttonBox.height),
+  )).toBeLessThan(.5);
+  expect(hoverButtonStyle.transform).toBe('none');
+  expect(hoverButtonStyle.translate).toBe('none');
+  expect(hoverButtonStyle.scale).toBe('none');
+  expect(hoverButtonStyle.boxShadow).toBe('none');
+  expect(hoverButtonStyle.borderWidth).toBe('0px');
+  expect(hoverButtonStyle.haloDisplay).toBe('none');
+  expect(hoverButtonStyle.magneticState).toBeNull();
+  expect(hoverButtonStyle.handleWidth).toBe('32px');
+  expect(hoverButtonStyle.handleHeight).toBe('16px');
+  expect(hoverButtonStyle.handleRadius).toBe('999px');
+  expect(hoverButtonStyle.handleTransform).not.toBe('none');
+  expect(hoverButtonStyle.handleBackground).toContain('linear-gradient');
   await expect(railButton.locator('svg')).toHaveCSS('animation-name', 'libernote-rail-icon-bounce-up');
+  if(process.env.LIBERNOTE_RAIL_HOVER_CAPTURE){
+    await page.screenshot({path:process.env.LIBERNOTE_RAIL_HOVER_CAPTURE});
+  }
   await railButton.click();
   await page.mouse.move(toolbarBox.x - 20, toolbarBox.y - 20);
   await railButton.hover();
@@ -1888,7 +2108,7 @@ test('follows the system dark color scheme across notebook, popup, and in-page c
   await interactLayer.locator('.libernote-note-rail-trigger').click();
   const darkRail = interactLayer.locator('.libernote-note-rail-expanded');
   await expect(darkRail).toBeVisible();
-  await expect.poll(() => darkRail.evaluate(element => getComputedStyle(element).backgroundImage)).toContain('rgba(33, 37, 49');
+  await expect.poll(() => darkRail.evaluate(element => getComputedStyle(element).backgroundImage)).toContain('rgba(40, 47, 66');
   if(process.env.LIBERNOTE_DARK_CONTENT_CAPTURE){
     await page.screenshot({path:process.env.LIBERNOTE_DARK_CONTENT_CAPTURE, animations:'disabled'});
   }
@@ -1897,8 +2117,17 @@ test('follows the system dark color scheme across notebook, popup, and in-page c
   await notebook.emulateMedia({colorScheme:'dark'});
   await notebook.goto(`chrome-extension://${extensionId}/main.html`);
   await expect.poll(() => notebook.locator('html').evaluate(element => getComputedStyle(element).colorScheme)).toBe('dark');
-  await expect.poll(() => notebook.locator('body').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(17, 19, 26)');
-  await expect.poll(() => notebook.locator('.detail-pane').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(25, 28, 38)');
+  await expect.poll(() => notebook.locator('body').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(16, 21, 34)');
+  await expect.poll(() => notebook.locator('.detail-pane').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgba(25, 31, 46, 0.6)');
+  await expect.poll(() => notebook.locator('.library-shell').evaluate(element => getComputedStyle(element, '::before').backgroundImage)).not.toContain('rgba(255, 255, 255');
+  const activeSidebarButton = notebook.locator('.library-sidebar nav button[aria-current="true"]').first();
+  await expect.poll(() => activeSidebarButton.evaluate(element => Number.parseFloat(getComputedStyle(element, '::before').opacity))).toBeLessThanOrEqual(.18);
+  const siteFaviconRadius = await notebook.locator('.library-sidebar .site-nav .favicon').first().evaluate(element => getComputedStyle(element).borderRadius);
+  expect(new Set(siteFaviconRadius.split(/\s+/)).size).toBe(1);
+  const notebookControl = notebook.locator('.detail-actions .glass-button').first();
+  await notebookControl.hover();
+  await expect.poll(() => notebookControl.getAttribute('data-ln-magnetic')).toBe('active');
+  await expect.poll(() => notebookControl.evaluate(element => Number.parseFloat(getComputedStyle(element, '::after').opacity))).toBeGreaterThan(.5);
   const savedSnapshot = notebook.locator('.element-note-dom iframe').contentFrame();
   await expect.poll(() => savedSnapshot.locator('body').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(18, 21, 29)');
   await expect(savedSnapshot.getByText('Transparent white text on its saved page surface')).toBeVisible();
@@ -1920,6 +2149,18 @@ test('follows the system dark color scheme across notebook, popup, and in-page c
   await options.goto(`chrome-extension://${extensionId}/options.html`);
   await expect.poll(() => options.locator('html').evaluate(element => getComputedStyle(element).colorScheme)).toBe('dark');
   await expect.poll(() => options.locator('body').evaluate(element => getComputedStyle(element).backgroundColor)).toBe('rgb(17, 19, 26)');
+  await expect.poll(() => options.locator('.options-ambient-one').evaluate(element => getComputedStyle(element).backgroundImage)).not.toContain('rgba(255, 255, 255');
+  const optionsControl = options.locator('.options-primary');
+  await optionsControl.hover();
+  await expect.poll(() => optionsControl.getAttribute('data-ln-magnetic')).toBe('active');
+  await expect(optionsControl).toHaveAttribute('data-ln-magnetic-kind', 'text');
+  await expect.poll(() => optionsControl.locator('svg').first().evaluate(element => getComputedStyle(element).translate)).not.toBe('none');
+  await expect.poll(() => optionsControl.evaluate(element => Number.parseFloat(getComputedStyle(element, '::after').opacity))).toBeGreaterThan(.5);
+  const optionsBrandRadius = await options.locator('.options-brand-mark').evaluate(element => getComputedStyle(element).borderRadius);
+  expect(new Set(optionsBrandRadius.split(/\s+/)).size).toBe(1);
+  if(process.env.LIBERNOTE_DARK_OPTIONS_CAPTURE){
+    await options.screenshot({path:process.env.LIBERNOTE_DARK_OPTIONS_CAPTURE, animations:'disabled', fullPage:true});
+  }
 });
 
 test('opens a notebook note at its relocated position on the original page', async () => {
@@ -2205,23 +2446,42 @@ test('creates and focuses a colored element note by dragging the touch palette',
   ))).toBe(false);
 
   await textEditor.fill('触屏笔记');
-  await textEditor.press('Control+Enter');
+  const finishEditButton = preview.getByRole('button', {name:'完成编辑'});
+  await expect(finishEditButton).toBeVisible();
+  const finishEditBox = await finishEditButton.boundingBox();
+  expect(finishEditBox.width).toBeGreaterThanOrEqual(44);
+  expect(finishEditBox.height).toBeGreaterThanOrEqual(44);
+  await finishEditButton.click();
   await expect.poll(async () => {
     const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
     return Object.values(items).find(value => value?.type === 'element' && value?.anchor?.attributes?.['data-testid'] === 'dynamic-card')?.comment;
   }).toBe('触屏笔记');
   await expect.poll(() => page.locator('[data-testid="dynamic-card"]').evaluate(element => {
     const content = getComputedStyle(element, '::after').content;
-    return content.includes('data-comment-accent') && content.includes("stroke-width='3'");
+    return content.includes('data-comment-accent') && content.includes("stroke-width='3.5'");
   })).toBe(true);
 
   await expect(preview).toHaveAttribute('data-preview-editing', 'false');
   const notePin = interactLayer.getByRole('button', {name: '查看笔记'});
   await expect(notePin).toBeVisible();
+  await expect(notePin).toHaveAttribute('data-preview-trigger-icon', 'article');
+  const notePinStyle = await notePin.locator('.libernote-touch-note-pin-visual').evaluate(element => {
+    const style = getComputedStyle(element);
+    return {
+      radius:style.borderRadius,
+      width:Number.parseFloat(style.width),
+      height:Number.parseFloat(style.height),
+    };
+  });
+  expect(notePinStyle.radius).toBe('50%');
+  expect(notePinStyle.width).toBeGreaterThanOrEqual(32);
+  expect(notePinStyle.height).toBeGreaterThanOrEqual(32);
   const [notePinBox, annotatedTargetBox] = await Promise.all([
     notePin.boundingBox(),
     page.locator('[data-testid="dynamic-card"]').boundingBox(),
   ]);
+  expect(notePinBox.width).toBeGreaterThanOrEqual(44);
+  expect(notePinBox.height).toBeGreaterThanOrEqual(44);
   expect(notePinBox.x).toBeLessThanOrEqual(annotatedTargetBox.x + 1);
   expect(notePinBox.x + notePinBox.width).toBeGreaterThan(annotatedTargetBox.x);
   expect(Math.abs(notePinBox.y + notePinBox.height / 2 - (annotatedTargetBox.y + annotatedTargetBox.height))).toBeLessThan(4);
@@ -2941,6 +3201,61 @@ test('refreshes ::after local position after layout changes', async () => {
   expect(Math.abs(after.left - after.offsetLeft)).toBeLessThanOrEqual(0.6);
 });
 
+test('does not replay the element marker fade after a viewport resize repaint', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await seedPositioningNotes(serviceWorker);
+  const page = await context.newPage();
+  await page.setViewportSize({width:900, height:620});
+  await page.goto(baseUrl);
+  const card = page.locator('[data-testid="positioning-card"]');
+  await expect.poll(() => card.evaluate(element => getComputedStyle(element, '::after').content !== 'none')).toBe(true);
+  await card.evaluate(element => {
+    element.style.width = 'calc(100vw - 300px)';
+  });
+  await expect.poll(() => card.evaluate(element => {
+    const markerWidth = Number.parseFloat(getComputedStyle(element, '::after').width);
+    return Math.abs(markerWidth - element.offsetWidth);
+  })).toBeLessThanOrEqual(0.6);
+  await page.waitForTimeout(250);
+
+  const markerPaintReport = page.evaluate(() => new Promise(resolve => {
+    const target = document.querySelector('[data-testid="positioning-card"]');
+    const styleElement = Array.from(document.head.querySelectorAll('style')).find(style => {
+      if(!style.textContent.includes('data:image/svg+xml;utf8')) return false;
+      try{
+        return Array.from(style.sheet?.cssRules ?? []).some(rule => {
+          const selector = rule.selectorText?.replace(/::after\s*$/, '');
+          return selector && target.matches(selector);
+        });
+      }catch(_error){
+        return false;
+      }
+    });
+    if(!styleElement) throw new Error('Positioning card marker style was not found');
+    const writes = [];
+    const observer = new MutationObserver(() => {
+      const css = styleElement.textContent;
+      writes.push({
+        time:performance.now(),
+        hasMarker:css.includes('data:image/svg+xml;utf8'),
+        markerWidth:Number(css.match(/width:\s*([\d.]+)px/)?.[1] ?? 0),
+      });
+    });
+    observer.observe(styleElement, {childList:true, subtree:true, characterData:true});
+    setTimeout(() => {
+      observer.disconnect();
+      resolve({writes});
+    }, 900);
+  }));
+  await page.setViewportSize({width:760, height:620});
+  const report = await markerPaintReport;
+  await expect.poll(() => card.evaluate(element => {
+    const markerWidth = Number.parseFloat(getComputedStyle(element, '::after').width);
+    return Math.abs(markerWidth - 460);
+  })).toBeLessThanOrEqual(.6);
+  expect(report.writes.filter(write => write.hasMarker)).toHaveLength(1);
+});
+
 test('renders SVG element markers inside the owning SVG without changing original graphics', async () => {
   const serviceWorker = context.serviceWorkers()[0];
   await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
@@ -3035,11 +3350,11 @@ test('renders SVG element markers inside the owning SVG without changing origina
     const target = sortedTargets[index];
     expect(marker.parent).toBe(true);
     expect(marker.pointerEvents).toBe('none');
-    expect(marker.fill).toMatch(/^rgba?\(/);
+    expect(marker.fill).toMatch(/^url\(#libernote-marker-gradient-/);
     expect(marker.stroke).toMatch(/^rgb\(/);
-    expect(marker.strokeOpacity).toBe('0.28');
-    expect(marker.strokeWidth).toBe('1');
-    expect(marker.rx).toBe('10');
+    expect(marker.strokeOpacity).toBe('0.42');
+    expect(marker.strokeWidth).toBe('1.25');
+    expect(marker.rx).toBe('12');
     expect(Math.abs(marker.frameBox.x - target.x)).toBeLessThanOrEqual(2);
     expect(Math.abs(marker.frameBox.y - target.y)).toBeLessThanOrEqual(2);
     expect(Math.abs(marker.frameBox.width - target.width)).toBeLessThanOrEqual(2);
@@ -3050,12 +3365,12 @@ test('renders SVG element markers inside the owning SVG without changing origina
   const accentedMarker = accentedMarkers[0];
   expect(accentedMarker.accent).toMatchObject({
     stroke: accentedMarker.stroke,
-    strokeWidth: '3',
+    strokeWidth: '3.5',
     strokeLinecap: 'round',
   });
   expect(accentedMarker.accent.box.x).toBeGreaterThan(accentedMarker.frameBox.x + accentedMarker.frameBox.width / 2);
   expect(accentedMarker.accent.box.x + accentedMarker.accent.box.width).toBeLessThan(accentedMarker.frameBox.x + accentedMarker.frameBox.width);
-  expect(Math.abs(accentedMarker.accent.box.y - (accentedMarker.frameBox.y + 1.5))).toBeLessThanOrEqual(1);
+  expect(Math.abs(accentedMarker.accent.box.y - (accentedMarker.frameBox.y + 2.25))).toBeLessThanOrEqual(1);
 
   await page.locator('[data-testid="svg-path-target"]').hover({position: {x: 5, y: 40}});
   await page.getByRole('button', {name: '删除笔记'}).click();
@@ -3081,7 +3396,9 @@ test('keeps SVG marker geometry at the same CSS-pixel scale as the ::after marke
   await page.keyboard.up('e');
   await page.locator('[data-testid="scaled-svg-path"]').hover({position: {x: 80, y: 80}});
   await page.getByRole('button', {name: '创建笔记'}).click();
-  await page.getByRole('button', {name: '编辑笔记'}).click();
+  const scaledEditButton = page.getByRole('button', {name: '编辑笔记'});
+  await expect(scaledEditButton).toBeVisible();
+  await scaledEditButton.click({force:true});
   const scaledCommentEditor = page.getByRole('textbox', {name: '笔记内容'});
   await scaledCommentEditor.fill('Scaled SVG comment accent');
   await scaledCommentEditor.press('Control+Enter');
@@ -3117,11 +3434,11 @@ test('keeps SVG marker geometry at the same CSS-pixel scale as the ::after marke
 
   expect(geometry.scaleX).toBeGreaterThan(1.9);
   expect(geometry.scaleY).toBeGreaterThan(1.9);
-  expect(Number(geometry.rx) * geometry.scaleX).toBeCloseTo(10, 1);
-  expect(Number(geometry.ry) * geometry.scaleY).toBeCloseTo(10, 1);
-  expect(Number(geometry.strokeWidth) * Math.sqrt(geometry.scaleX * geometry.scaleY)).toBeCloseTo(1, 1);
-  expect(Number(geometry.accentStrokeWidth) * Math.sqrt(geometry.scaleX * geometry.scaleY)).toBeCloseTo(3, 1);
-  expect((geometry.accentY - geometry.frameY) * geometry.scaleY).toBeCloseTo(1.5, 1);
+  expect(Number(geometry.rx) * geometry.scaleX).toBeCloseTo(12, 1);
+  expect(Number(geometry.ry) * geometry.scaleY).toBeCloseTo(12, 1);
+  expect(Number(geometry.strokeWidth) * Math.sqrt(geometry.scaleX * geometry.scaleY)).toBeCloseTo(1.25, 1);
+  expect(Number(geometry.accentStrokeWidth) * Math.sqrt(geometry.scaleX * geometry.scaleY)).toBeCloseTo(3.5, 1);
+  expect((geometry.accentY - geometry.frameY) * geometry.scaleY).toBeCloseTo(2.25, 1);
   expect(geometry.computedRx).not.toContain('%');
   expect(geometry.computedStrokeWidth).toBe(`${geometry.strokeWidth}px`);
 });

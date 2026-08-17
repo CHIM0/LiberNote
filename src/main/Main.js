@@ -31,6 +31,7 @@ import {commentToPlainText, sanitizeCommentHtml} from '../domain/richText';
 import {isValidDomSnapshot} from '../domain/domSnapshot';
 import {BackupModule, NoteRepository, NoteSetStore} from '../utils';
 import {ChromeMessage, contentClient} from '../chrome';
+import {installMagneticControls} from '../ui/magneticControls';
 
 const COLORS = {
   default: {label: '珊瑚', value: '#ff7c70', soft: 'rgba(255, 124, 112, .14)'},
@@ -40,6 +41,10 @@ const COLORS = {
 };
 
 const DEFAULT_SET_ID = 'default';
+const LIBRARY_MAGNETIC_SELECTOR = [
+  '.library-shell button:not(.note-row):not(.site-nav *)',
+  '.library-shell .sidebar-utility',
+].join(',');
 
 function noteIdentity(note) {
   const ref = note?.ref ?? note;
@@ -301,6 +306,11 @@ function Main() {
   const [visibleLimit, setVisibleLimit] = useState(100);
   const [dataVersion, setDataVersion] = useState(0);
 
+  useEffect(() => installMagneticControls({
+    root:document,
+    selector:LIBRARY_MAGNETIC_SELECTOR,
+  }), []);
+
   useEffect(() => {
     let cancelled = false;
     Promise.all([
@@ -446,7 +456,10 @@ function Main() {
 
   return <div className="library-shell">
     <aside className="library-sidebar">
-      <div className="brand"><img src={appIcon} alt="" /><strong>LiberNote</strong></div>
+      <div className="brand">
+        <span className="brand-mark" aria-hidden="true"><img src={appIcon} alt="" /></span>
+        <span className="brand-copy"><strong>LiberNote</strong><small>本地网页笔记</small></span>
+      </div>
       <nav aria-label="笔记范围">
         <button type="button" aria-current={scope === 'all'} onClick={() => setScope('all')}><NoteBlank size={19} weight={scope === 'all' ? 'fill' : 'regular'} /><span>所有笔记</span><small>{notes.length}</small></button>
         <button type="button" aria-current={scope === 'favorites'} onClick={() => setScope('favorites')}><Star size={19} weight={scope === 'favorites' ? 'fill' : 'regular'} /><span>收藏</span><small>{notes.filter(note => note.favorite).length}</small></button>

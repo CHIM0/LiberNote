@@ -123,3 +123,74 @@ $motion: cubic-bezier(.22, 1, .36, 1);
     .libernote-button-disabled{ border-color: transparent; background: transparent; color: rgba(232,235,246,.30); }
     .libernote-dropdown{ border-color: rgba(224,228,242,.15); background: rgba(35,39,51,.92); box-shadow: 0 9px 24px rgba(0,0,0,.36); }
 }
+
+/* Liquid controls: restrained at rest, visibly gathering under interaction. */
+.libernote-button{
+    border-color: rgba(255,255,255,.74);
+    border-radius: 14px 15px 13px 17px;
+    background: rgba(249,251,255,.58);
+    color: #333b55;
+    box-shadow: inset 0 0 0 1px rgba(45,54,89,.07), inset 0 1px 0 rgba(255,255,255,.94), 0 7px 18px rgba(38,51,110,.08);
+    backdrop-filter: blur(24px) saturate(1.32);
+    transition: transform .2s cubic-bezier(.2,.9,.2,1.35), background .18s ease, box-shadow .2s ease, color .18s ease, border-radius .26s cubic-bezier(.2,.9,.2,1.35);
+
+    &::before{
+        position: absolute;
+        inset: -35% 28% 48% -22%;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(255,255,255,.9), transparent 72%);
+        opacity: .56;
+        content: '';
+        pointer-events: none;
+        transform: scale(.7);
+        transition: opacity .18s ease, transform .28s cubic-bezier(.22,1,.36,1);
+    }
+
+    > div{ position: relative; z-index: 1; }
+}
+
+.libernote-button-normal-hover,
+.libernote-button-active-hover{
+    border-radius: 17px 12px 18px 13px;
+    background: rgba(255,255,255,.88);
+    box-shadow: inset 0 1px 0 #fff, 0 12px 27px rgba(38,51,110,.14);
+    transform: translateY(-2px) scale(1.02);
+
+    &::before{ opacity: .9; transform: scale(1.08); }
+}
+
+.libernote-button-active,
+.libernote-button-active-hover{
+    border-color: rgba(93,109,247,.28);
+    background: linear-gradient(125deg, rgba(93,109,247,.17), rgba(95,214,209,.08));
+    color: #4d5ede;
+}
+
+.libernote-button-pressed{
+    border-radius: 12px 17px 13px 16px;
+    background: rgba(225,230,246,.82);
+    box-shadow: inset 0 2px 6px rgba(42,54,111,.13);
+    transform: scale(.91);
+}
+
+@media (prefers-color-scheme: dark){
+    .libernote-button{
+        border-color: rgba(225,231,248,.12);
+        background: rgba(39,46,65,.66);
+        color: #edf0f8;
+        box-shadow: inset 0 0 0 1px rgba(255,255,255,.025), inset 0 1px 0 rgba(255,255,255,.08), 0 8px 20px rgba(0,0,0,.26);
+
+        &::before{ background: radial-gradient(circle, rgba(255,255,255,.12), transparent 72%); }
+    }
+
+    .libernote-button-normal-hover,
+    .libernote-button-active-hover{ background: rgba(55,63,86,.88); box-shadow: inset 0 1px 0 rgba(255,255,255,.09), 0 13px 29px rgba(0,0,0,.36); }
+    .libernote-button-active,
+    .libernote-button-active-hover{ border-color: rgba(151,164,255,.28); background: linear-gradient(125deg, rgba(138,153,255,.19), rgba(95,214,209,.07)); color: #b2bcff; }
+    .libernote-button-pressed{ background: rgba(19,24,36,.88); }
+}
+
+@media (prefers-reduced-motion: reduce){
+    .libernote-button,
+    .libernote-button::before{ transition-duration: .01ms; }
+}

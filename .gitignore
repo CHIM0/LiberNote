@@ -8,3 +8,6 @@ node_modules
 playwright-report/
 test-results/
 /.worktrees/
+agent_docs/
+.codex_workflow_hidden_resources/
+AGENTS.md
