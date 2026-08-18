@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { customizeAppleProject } from './apple-project-transform.mjs';
 
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const config = JSON.parse(readFileSync(join(repo, 'apple/project.json'), 'utf8'));
@@ -97,56 +98,7 @@ if ((pbx.match(new RegExp(`PRODUCT_BUNDLE_IDENTIFIER = ${config.bundleIdentifier
 if ((pbx.match(new RegExp(`${config.bundleIdentifier.replaceAll('.', '\\.') }\\.Extension`, 'g')) ?? []).length < 2) fail(`combined project does not contain both extension bundle identifiers.`);
 if (!pbx.includes('PBXCopyFilesBuildPhase') || (pbx.match(/\.appex/g) ?? []).length < 2) fail(`combined project does not expose both embedded app-extension products.`);
 
-function classify(path) {
-  const parts = relative(projectRoot, path).toLowerCase().split(sep);
-  const mac = parts.some((part) => part === 'macos' || part.includes('macos'));
-  const ios = parts.some((part) => part === 'ios' || part.includes('ios'));
-  return mac === ios ? null : (mac ? 'macos' : 'ios');
-}
-function onePerPlatform(paths, description) {
-  const mapped = { macos: [], ios: [] };
-  for (const path of paths) {
-    const platform = classify(path);
-    if (!platform) fail(`cannot truthfully classify generated ${description} path ${relative(repo, path)} as macOS or iOS.`);
-    mapped[platform].push(path);
-  }
-  for (const platform of platforms) if (mapped[platform].length !== 1) fail(`expected one ${platform} ${description}, found ${mapped[platform].length}; official output remains for inspection.`);
-  return mapped;
-}
-
-const controllers = onePerPlatform(walk(projectRoot, (path) => path.endsWith(`${sep}ViewController.swift`)), 'ViewController.swift');
-const resources = onePerPlatform(walk(projectRoot, (path) => path.endsWith(`${sep}manifest.json`)), 'extension resource directory');
-for (const platform of platforms) {
-  cpSync(resolve(repo, config.platforms[platform].viewControllerTemplate), controllers[platform][0]);
-  const extensionResources = dirname(resources[platform][0]);
-  writeFileSync(join(extensionResources, '.libernote-resource-root'), `${platform}\n`);
-  writeFileSync(join(extensionResources, '.gitignore'), '*\n!.gitignore\n!.libernote-resource-root\n');
-}
-
-const iconSets = onePerPlatform(walk(projectRoot, (path) => path.endsWith(`${sep}Contents.json`) && dirname(path).endsWith('AppIcon.appiconset')), 'AppIcon.appiconset');
-const iconSource = resolve(repo, config.appIconSource);
-for (const platform of platforms) for (const iconContents of iconSets[platform]) {
-  const iconSet = dirname(iconContents);
-  const specs = platform === 'ios'
-    ? [{ idiom: 'universal', size: '1024x1024', scale: '1x', pixels: 1024 }]
-    : [16, 32, 128, 256, 512].flatMap((size) => [1, 2].map((scale) => ({ idiom: 'mac', size: `${size}x${size}`, scale: `${scale}x`, pixels: size * scale })));
-  const images = [];
-  for (const spec of specs) {
-    const filename = `LiberNote-${spec.pixels}.png`;
-    const resize = spawnSync('sips', ['-z', String(spec.pixels), String(spec.pixels), iconSource, '--out', join(iconSet, filename)], { encoding: 'utf8' });
-    if (resize.status !== 0) fail(`could not create ${filename}: ${resize.stderr.trim()}`);
-    images.push({ idiom: spec.idiom, size: spec.size, scale: spec.scale, filename });
-  }
-  writeFileSync(iconContents, `${JSON.stringify({ images, info: { author: 'xcode', version: 1 } }, null, 2)}\n`);
-}
-
-for (const [setting, version] of [['IPHONEOS_DEPLOYMENT_TARGET', config.minimumVersions.ios], ['MACOSX_DEPLOYMENT_TARGET', config.minimumVersions.macos]]) {
-  const matches = pbx.match(new RegExp(`${setting} = [^;]+;`, 'g')) ?? [];
-  if (!matches.length) fail(`official combined project has no ${setting}; refusing to fabricate a build setting.`);
-  pbx = pbx.replace(new RegExp(`${setting} = [^;]+;`, 'g'), `${setting} = ${version};`);
-}
-pbx = pbx.replace(/^\s*DEVELOPMENT_TEAM = [^;]*;\s*$/gm, '');
-writeFileSync(pbxproject, pbx);
+customizeAppleProject({ repo, projectPath: combinedProject, config });
 const list = spawnSync('xcodebuild', ['-list', '-project', combinedProject], { cwd: repo, encoding: 'utf8' });
 if (list.status !== 0) fail(`xcodebuild could not load the combined project: ${list.stderr.trim()}`);
 console.log(`Generated combined project ${relative(repo, combinedProject)} from both Safari resource trees.`);

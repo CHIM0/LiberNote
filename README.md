@@ -45,7 +45,7 @@ LiberNote 是一款本地优先的浏览器扩展，可作为 Chrome 扩展或 S
 - Node.js 22（`>= 20.19` 亦可，见 [.nvmrc](.nvmrc)）
 - npm 10 或更高版本
 - 基于 Chromium 的浏览器（Chrome；Edge 也能安装，可能有兼容问题）
-- Safari Web Extension 的最低版本为 Safari 16.4；Apple 宿主 App 的部署目标为 macOS 11.0 与 iOS/iPadOS 16.4。
+- Safari Web Extension 的最低版本为 Safari 16.4；Apple 宿主 App 的部署目标为 macOS 12.0 与 iOS/iPadOS 16.4。
 
 ### 从源码构建
 
@@ -74,20 +74,20 @@ npm run build:safari         # 依次生成以上两个目录
 
 ### Safari Web Extension
 
-Safari 目标需要一个宿主 App。请先生成两个 Safari Web Extension 资源目录，再运行 Apple 流程：
+Safari 目标需要一个宿主 App。仓库已包含官方 packager 生成并定制的组合工程
+[`apple/Generated/LiberNote/LiberNote.xcodeproj`](apple/Generated/LiberNote/LiberNote.xcodeproj)。其中两个扩展资源目录是构建生成物并被 Git 忽略；运行 `npm run build:apple` 会重新构建并同步它们。
 
 ```bash
-npm run build:safari
+npm run build:apple
 npm run apple:preflight
-npm run apple:bootstrap
-npm run apple:sync
+npm run apple:customize
 ```
 
-`apple:bootstrap` 使用 Apple 官方 `safari-web-extension-packager` 先创建 macOS 项目，再对生成的单个 `.xcodeproj` 执行 `--rebuild-project`，将 iOS 加入同一个 `apple/Generated` 项目；`apple:sync` 用最新资源更新该项目。已有项目更新资源时也可使用 `npm run build:apple`（构建 Safari 资源并同步）。`apple/Generated` 只会在 `apple:bootstrap` 成功后出现。
+需要从官方 packager 重新生成工程时，运行 `npm run apple:bootstrap`；该命令会**删除并重建** `apple/Generated`，只应在明确需要重新生成时使用。`npm run apple:customize` 可在现有工程上重新应用确定性的项目与资源定制。`apple:preflight` 检查 Safari 资源和完整 Xcode 工具链。
 
-需要安装并选中完整 Xcode；仅有 Command Line Tools 时，`apple:preflight`、`apple:bootstrap` 和 `xcodebuild` 无法运行。生成项目后，在 Xcode 打开 `apple/Generated` 下的 `.xcodeproj`，再在 Safari 设置中启用扩展，并为要使用的站点授予网站访问权限：macOS Safari 在「Safari → 设置 → 扩展」中操作，iOS/iPadOS 在「设置 → Apps → Safari → 扩展」中操作。模拟器运行不需要 Apple Developer Program 的分发注册；在实体 iOS/iPadOS 设备上运行需要 Apple Developer Program 与签名配置。
+需要安装并选中完整 Xcode。在 Xcode 中打开上述 `.xcodeproj`，再在 Safari 设置中启用扩展，并为要使用的站点授予网站访问权限：macOS Safari 在「Safari → 设置 → 扩展」中操作，iOS/iPadOS 在「设置 → Apps → Safari → 扩展」中操作。实体 iOS/iPadOS 设备运行需要 Apple Developer Program 与签名配置；模拟器运行需要已安装对应的 iOS runtime。
 
-当前验证未运行 `xcodebuild`；`npm run test:apple` 只检查脚手架约束，不能替代原生项目构建或真机验证。Safari Web Extension 的批注、笔记本、页面定位、导入与导出面向 macOS 与 iOS 两个目标；macOS Safari 保留本地 Agent sidecar，iOS 会隐藏/禁用 Agent。
+当前环境已通过 unsigned generic macOS 与 iOS `xcodebuild` 构建；但没有可用的代码签名身份或 iOS simulator runtime，因此未声称已完成签名设备/模拟器运行验证。`npm run test:apple` 仍只检查脚手架约束。Safari Web Extension 的批注、笔记本、页面定位、导入与导出面向 macOS 与 iOS 两个目标；macOS Safari 保留本地 Agent sidecar，iOS 会隐藏/禁用 Agent。
 
 ### 开发模式
 

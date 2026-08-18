@@ -47,23 +47,22 @@ npm run build:safari:ios    # .output/safari/ios
 npm run build:safari        # both Safari resource trees
 ```
 
-Safari targets require Safari 16.4 or newer. The Apple scaffold declares macOS 11.0 and iOS/iPadOS 16.4 deployment targets and uses the base bundle identifier `com.chim0.LiberNote`.
+Safari targets require Safari 16.4 or newer. The Apple project declares macOS 12.0 and iOS/iPadOS 16.4 deployment targets and uses the base bundle identifier `com.chim0.LiberNote`.
 
 ## Apple host-app workflow
 
-The Safari resources are embedded in an Apple 宿主 App. Run the following when working with the generated project:
+The Safari resources are embedded in an Apple 宿主 App. The repository tracks the official combined project at `apple/Generated/LiberNote/LiberNote.xcodeproj`; its two extension resource trees are generated and intentionally gitignored. Run the following when working with it:
 
 ```bash
-npm run apple:preflight
-npm run apple:bootstrap
-npm run apple:sync
 npm run build:apple
+npm run apple:preflight
+npm run apple:customize
 npm run test:apple
 ```
 
-`apple:preflight` checks for the Safari resources and the full Xcode toolchain. `apple:bootstrap` invokes Apple’s official `safari-web-extension-packager` to create the macOS project, then invokes `--rebuild-project` on the one generated `.xcodeproj` to add iOS to the same project. `apple:sync` updates the macOS and iOS extension resources; `build:apple` rebuilds both Safari resources and synchronizes them. The generated project is under `apple/Generated` and appears only after a successful `apple:bootstrap`.
+`apple:preflight` checks for the Safari resources and the full Xcode toolchain. `build:apple` rebuilds both Safari resources and synchronizes the ignored resource trees. `apple:customize` reapplies the deterministic project/resource customization. When intentional regeneration is needed, `apple:bootstrap` invokes Apple’s official `safari-web-extension-packager` and **deletes and recreates** `apple/Generated` before adding iOS to the combined project.
 
-`npm run test:apple` validates the repository scaffold and can run without full Xcode. The current repository verification did not run `xcodebuild`, so this check is not evidence of a native build, signing, or real-device validation. A physical iOS/iPadOS device requires Apple Developer Program membership and signing; a simulator does not require distribution enrollment.
+`npm run test:apple` validates the repository scaffold. Unsigned generic macOS and iOS `xcodebuild` builds have passed in the current environment, but no signing identity or iOS simulator runtime was available, so this is not evidence of signed device/simulator runtime validation. A physical iOS/iPadOS device requires Apple Developer Program membership and signing; a simulator requires an installed iOS runtime.
 
 If preflight reports that Command Line Tools are selected, install full Xcode and select it locally, for example:
 
@@ -71,7 +70,7 @@ If preflight reports that Command Line Tools are selected, install full Xcode an
 sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 ```
 
-This is a user-run troubleshooting example; it has not been executed by the repository checks.
+The active developer directory must point into the full Xcode app, not only the standalone Command Line Tools.
 
 Safari manifests use `storage`, `tabs`, `alarms`, and `unlimitedStorage`, with website access granted by the user; they do not request the Chrome-only `downloads` permission. Users must enable the extension and grant access to the websites where it should run. The core annotation, notebook, navigation, import, and export behavior is intended for both Safari targets. macOS Safari retains the local Agent sidecar, while iOS Safari hides/disables it. Storage remains local to each browser and does not automatically sync between Chrome, macOS Safari, and iOS Safari.
 

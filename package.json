@@ -18,11 +18,12 @@
     "build:safari": "npm run build:safari:macos && npm run build:safari:ios",
     "apple:preflight": "node scripts/apple-project.mjs --check",
     "apple:bootstrap": "npm run build:safari && node scripts/apple-project.mjs",
+    "apple:customize": "node scripts/apple-project-transform.mjs",
     "apple:sync:macos": "node scripts/sync-apple-resources.mjs macos",
     "apple:sync:ios": "node scripts/sync-apple-resources.mjs ios",
     "apple:sync": "npm run apple:sync:macos && npm run apple:sync:ios",
     "build:apple": "npm run build:safari && npm run apple:sync",
-    "test:apple": "node apple/tests/scaffold.mjs",
+    "test:apple": "npm run build:safari && node apple/tests/scaffold.mjs",
     "dev": "webpack serve --no-open --config ./config/webpack.dev.js"
   },
   "browserslist": [

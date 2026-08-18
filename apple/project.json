@@ -5,7 +5,7 @@
   "appIconSource": "src/static/images/icon-512.png",
   "minimumVersions": {
     "ios": "16.4",
-    "macos": "11.0"
+    "macos": "12.0"
   },
   "projectRoot": "apple/Generated",
   "platforms": {
