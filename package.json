@@ -10,6 +10,7 @@
     "agent:mcp": "node agent-sidecar/server.mjs",
     "agent:plugin:bundle": "esbuild agent-sidecar/server.mjs --bundle --platform=node --format=esm --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=plugins/libernote-agent/scripts/libernote-mcp.mjs",
     "test:e2e": "npm run build && playwright test",
+    "test:e2e:safari-liquid": "playwright test --config=playwright.safari-liquid.config.js",
     "record:demo": "node scripts/record-demo.mjs",
     "build": "webpack --config ./config/webpack.prod.js",
     "build:chrome": "webpack --config ./config/webpack.prod.js --env target=chrome",

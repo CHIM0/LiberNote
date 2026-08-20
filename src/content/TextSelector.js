@@ -105,6 +105,8 @@ function TextSelector(props){
         <>
             <Rect
                 className="slideIn"
+                sourceId="text-range"
+                priority={10}
                 opacity={1}
                 element={touchRange}
                 translate={{x:0,y:0}}

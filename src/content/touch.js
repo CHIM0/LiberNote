@@ -24,7 +24,8 @@ export function selectableElementAtPoint(targetDocument, x, y) {
         element !== targetDocument.body &&
         element !== targetDocument.documentElement &&
         !element.closest('#libernote-interact-layer') &&
-        !element.closest('#libernote-paint-layer')
+        !element.closest('#libernote-paint-layer') &&
+        !element.closest('#libernote-liquid-layer')
     )) ?? null;
 }
 

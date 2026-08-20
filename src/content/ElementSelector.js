@@ -309,6 +309,8 @@ function ElementSelector() {
     }, [isOpen, textSelected])
     return ( <>
         <Rect className = {classes}
+            sourceId="element"
+            priority={20}
             opacity = {isOpen || isTouchSelecting ? 1 : 0}
             element = {curSelected}
             translate = {translate}

@@ -2,6 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {CaretDown, CaretUp, Notebook} from '@phosphor-icons/react';
 import {MARK_COLORS, selectableElementAtPoint, isAncestorElement} from './touch';
 import NoteSetPopover from './NoteSetPopover';
+import {createTouchPreviewScheduler} from './touchPreviewScheduler';
 
 // 手指从当前预览元素移到其祖先容器上时，需要停留这么久才切换预览，
 // 避免只是划过容器留白就瞬间把选框放大成整个容器。
@@ -22,8 +23,24 @@ function TouchColorPalette({
 }) {
     const activeDrag = useRef(null);
     const activeListeners = useRef(null);
+    const previewScheduler = useRef(null);
     const callbacks = useRef({onPreview, onComplete, onCancel});
     const [dragging, setDragging] = useState(null);
+
+    if (!previewScheduler.current) {
+        previewScheduler.current = createTouchPreviewScheduler(preview => {
+            const drag = activeDrag.current;
+            if (!drag || preview.pointerId !== drag.pointerId) return;
+            drag.target = preview.target;
+            drag.x = preview.x;
+            drag.y = preview.y;
+            setDragging({...drag});
+            callbacks.current.onPreview?.(preview.target, {
+                x: preview.x,
+                y: preview.y,
+            });
+        });
+    }
 
     useEffect(() => {
         callbacks.current = {onPreview, onComplete, onCancel};
@@ -36,6 +53,7 @@ function TouchColorPalette({
     function removeDragListeners() {
         const listeners = activeListeners.current;
         if (activeDrag.current) clearAncestorTimer(activeDrag.current);
+        clearPreviewFrame();
         if (!listeners) return;
         window.removeEventListener('pointermove', listeners.move);
         window.removeEventListener('pointerup', listeners.finish);
@@ -50,6 +68,20 @@ function TouchColorPalette({
         }
     }
 
+    function clearPreviewFrame() {
+        previewScheduler.current?.cancel();
+    }
+
+    function schedulePreview(drag, target, x, y) {
+        if (!drag || activeDrag.current !== drag) return;
+        previewScheduler.current?.schedule({
+            pointerId: drag.pointerId,
+            target,
+            x,
+            y,
+        });
+    }
+
     function targetAt(event) {
         return selectableElementAtPoint(document, event.clientX, event.clientY);
     }
@@ -59,6 +91,12 @@ function TouchColorPalette({
         if (!drag || event.pointerId !== drag.pointerId) return;
         event.preventDefault();
 
+        // Capture only the primitive pointer state before any DOM hit testing;
+        // delayed dwell callbacks must always use the latest coordinates.
+        const x = event.clientX;
+        const y = event.clientY;
+        drag.x = x;
+        drag.y = y;
         const rawTarget = targetAt(event);
         const previous = drag.target;
         let target = rawTarget;
@@ -80,7 +118,7 @@ function TouchColorPalette({
                     if (!current || current.ancestorCandidate !== rawTarget) return;
                     current.ancestorCandidate = null;
                     current.target = rawTarget;
-                    callbacks.current.onPreview?.(rawTarget, {x: current.x, y: current.y});
+                    schedulePreview(current, rawTarget, current.x, current.y);
                 }, ANCESTOR_DWELL_MS);
                 target = previous;
             }
@@ -90,13 +128,7 @@ function TouchColorPalette({
             target = rawTarget;
         }
         drag.target = target;
-        drag.x = event.clientX;
-        drag.y = event.clientY;
-        setDragging({...drag, x: event.clientX, y: event.clientY});
-        callbacks.current.onPreview?.(target, {
-            x: event.clientX,
-            y: event.clientY,
-        });
+        schedulePreview(drag, target, x, y);
     }
 
     function finishDrag(event) {
