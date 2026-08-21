@@ -53,6 +53,7 @@ export function createSafariLiquidService({
     let manager = null;
     const listeners = new Set();
     const geometryListeners = new Set();
+    const scrollListeners = new Set();
     let geometryVersion = 0;
     let geometryFrame = null;
     let geometryPending = false;
@@ -83,7 +84,16 @@ export function createSafariLiquidService({
             }
         });
     };
-    const onWindowScroll = () => publishGeometryInvalidation();
+    const onWindowScroll = () => {
+        if(destroyed) return;
+        for(const listener of [...scrollListeners]){
+            try{
+                listener();
+            }catch(error){
+                windowRef?.console?.error?.('Safari liquid scroll listener failed', error);
+            }
+        }
+    };
     windowRef?.addEventListener?.('scroll', onWindowScroll, true);
     const unsubscribeViewport = subscribeToViewport(windowRef, publishGeometryInvalidation);
     setCanvasVisibility(canvas, false);
@@ -132,9 +142,18 @@ export function createSafariLiquidService({
             return () => geometryListeners.delete(listener);
         },
         getGeometryVersion:() => geometryVersion,
+        subscribeToScroll(listener) {
+            scrollListeners.add(listener);
+            return () => scrollListeners.delete(listener);
+        },
         update(sourceId, frameState, priority) {
             if(destroyed || !manager || status === LIQUID_STATUS_UNAVAILABLE) return;
             manager.update(sourceId, frameState, priority);
+        },
+        fadeOut(sourceId, durationMs = 150) {
+            if(destroyed || !manager || status === LIQUID_STATUS_UNAVAILABLE) return;
+            if(typeof manager.fadeOut === 'function') manager.fadeOut(sourceId, durationMs);
+            else manager.remove(sourceId);
         },
         remove(sourceId) {
             if(destroyed || !manager) return;
@@ -152,6 +171,7 @@ export function createSafariLiquidService({
             geometryPending = false;
             geometryFrame = null;
             geometryListeners.clear();
+            scrollListeners.clear();
             listeners.clear();
             setCanvasVisibility(canvas, false);
             if(removeCanvasOnDestroy) canvas.remove?.();

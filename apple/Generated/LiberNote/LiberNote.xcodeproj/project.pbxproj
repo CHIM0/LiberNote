@@ -7,6 +7,27 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		012A2FE8782C3C87B8F8E227 /* main.html in Resources */ = {isa = PBXBuildFile; fileRef = 17B531EE8254F1C1C20A965C /* main.html */; };
+		0289CE5DF2F425D8D7D249FA /* content.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 0559CDEC18BE66FE7A5F31BA /* content.js.LICENSE.txt */; };
+		03A2EA3BF0900358532CE2DB /* options.html in Resources */ = {isa = PBXBuildFile; fileRef = 36ACC7BB112A78F8AE051857 /* options.html */; };
+		03D2499A218DED99886F96E5 /* content.js in Resources */ = {isa = PBXBuildFile; fileRef = 5B1FD225C91CCEFE959444CD /* content.js */; };
+		0DCF292F9D1852EBF19A9415 /* popup.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 5A08C5324D964C52EFE74AAE /* popup.js.LICENSE.txt */; };
+		0F7A5E4B5B691FF245F986CB /* options.js in Resources */ = {isa = PBXBuildFile; fileRef = A5EC541074E532209C87D1E0 /* options.js */; };
+		10E58422DF9F504CAC96D4A0 /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = B33D2BA588C16942836944F9 /* popup.js */; };
+		11E5C9B0FE170F59D5828B0E /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 81773DF24487EE17E50D7ECF /* manifest.json */; };
+		12FB7C2CD5AD510790CB31B8 /* images in Resources */ = {isa = PBXBuildFile; fileRef = 79B180C548BC33391A982A6C /* images */; };
+		144194AB4167DD941990F8D1 /* main.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 74DA4E97E5B478089D4EE72F /* main.js.LICENSE.txt */; };
+		157BB9F74729A9E0F6DF1735 /* main.html in Resources */ = {isa = PBXBuildFile; fileRef = CDEFEABF99CFF4C975CF56FA /* main.html */; };
+		274E4E208F409BD6529D1500 /* options.html in Resources */ = {isa = PBXBuildFile; fileRef = 4836594F9D59CB3A18B150B9 /* options.html */; };
+		2CDA49EEB0F3741FABC3B2DA /* main.js in Resources */ = {isa = PBXBuildFile; fileRef = E0BB745186C9B8E0F8B67022 /* main.js */; };
+		657C1F6DEE9180395B29DD8C /* content.js in Resources */ = {isa = PBXBuildFile; fileRef = 8627E1D3695E8880BA01B3ED /* content.js */; };
+		699D7FEB989C0A0F225D04F5 /* images in Resources */ = {isa = PBXBuildFile; fileRef = F2BE849F0DCDEF06C46661D4 /* images */; };
+		7585B9B113D1E1D6AA0548E3 /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = C9FD469DE46725AD8BF2DFEF /* background.js */; };
+		8B6DB5A2D06DC858BBA9A129 /* main.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = C8620217BB79635AE76665C1 /* main.js.LICENSE.txt */; };
+		9EE46972683AAC4167568E23 /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = 86B14ABC8B2F5EBDB13057C0 /* background.js */; };
+		9EEC7468B061D4B6D87EEE33 /* popup.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 390209632549C7A914CD285B /* popup.js.LICENSE.txt */; };
+		A5FF1E2AAB6E3934C3CA469E /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = A7B76246B5EFEA1B23E505B9 /* popup.html */; };
+		B08DD0D5E5BF03F02790F3AC /* content.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 3FA9E1EFB04347A3609FEC89 /* content.js.LICENSE.txt */; };
 		B76921743034088500ECA917 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B76921733034088500ECA917 /* AppDelegate.swift */; };
 		B76921763034088500ECA917 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B76921753034088500ECA917 /* SceneDelegate.swift */; };
 		B76921793034088500ECA917 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = B76921773034088500ECA917 /* LaunchScreen.storyboard */; };
@@ -29,64 +50,13 @@
 		B76921A93034088600ECA917 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B76921693034088500ECA917 /* Assets.xcassets */; };
 		B76921AA3034088600ECA917 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = B769216B3034088500ECA917 /* SafariWebExtensionHandler.swift */; };
 		B76921AB3034088600ECA917 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = B769216B3034088500ECA917 /* SafariWebExtensionHandler.swift */; };
-		B76921CB3034088600ECA917 /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = B76921BD3034088600ECA917 /* popup.js */; };
-		B76921CC3034088600ECA917 /* popup.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = B76921BE3034088600ECA917 /* popup.js.LICENSE.txt */; };
-		B76921CD3034088600ECA917 /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = B76921BF3034088600ECA917 /* background.js */; };
-		B76921CE3034088600ECA917 /* images in Resources */ = {isa = PBXBuildFile; fileRef = B76921C03034088600ECA917 /* images */; };
-		B76921CF3034088600ECA917 /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = B76921C13034088600ECA917 /* popup.html */; };
-		B76921D03034088600ECA917 /* options.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = B76921C23034088600ECA917 /* options.js.LICENSE.txt */; };
-		B76921D13034088600ECA917 /* options.js in Resources */ = {isa = PBXBuildFile; fileRef = B76921C33034088600ECA917 /* options.js */; };
-		B76921D23034088600ECA917 /* main.js in Resources */ = {isa = PBXBuildFile; fileRef = B76921C43034088600ECA917 /* main.js */; };
-		B76921D33034088600ECA917 /* main.html in Resources */ = {isa = PBXBuildFile; fileRef = B76921C53034088600ECA917 /* main.html */; };
-		B76921D43034088600ECA917 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = B76921C63034088600ECA917 /* manifest.json */; };
-		B76921D53034088600ECA917 /* options.html in Resources */ = {isa = PBXBuildFile; fileRef = B76921C73034088600ECA917 /* options.html */; };
-		B76921D63034088600ECA917 /* content.js in Resources */ = {isa = PBXBuildFile; fileRef = B76921C83034088600ECA917 /* content.js */; };
-		B76921D73034088600ECA917 /* main.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = B76921C93034088600ECA917 /* main.js.LICENSE.txt */; };
-		B76921D83034088600ECA917 /* content.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = B76921CA3034088600ECA917 /* content.js.LICENSE.txt */; };
-		B76921D93034088600ECA917 /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = B76921BD3034088600ECA917 /* popup.js */; };
-		B76921DA3034088600ECA917 /* popup.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = B76921BE3034088600ECA917 /* popup.js.LICENSE.txt */; };
-		B76921DB3034088600ECA917 /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = B76921BF3034088600ECA917 /* background.js */; };
-		B76921DC3034088600ECA917 /* images in Resources */ = {isa = PBXBuildFile; fileRef = B76921C03034088600ECA917 /* images */; };
-		B76921DD3034088600ECA917 /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = B76921C13034088600ECA917 /* popup.html */; };
-		B76921DE3034088600ECA917 /* options.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = B76921C23034088600ECA917 /* options.js.LICENSE.txt */; };
-		B76921DF3034088600ECA917 /* options.js in Resources */ = {isa = PBXBuildFile; fileRef = B76921C33034088600ECA917 /* options.js */; };
-		B76921E03034088600ECA917 /* main.js in Resources */ = {isa = PBXBuildFile; fileRef = B76921C43034088600ECA917 /* main.js */; };
-		B76921E13034088600ECA917 /* main.html in Resources */ = {isa = PBXBuildFile; fileRef = B76921C53034088600ECA917 /* main.html */; };
-		B76921E23034088600ECA917 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = B76921C63034088600ECA917 /* manifest.json */; };
-		B76921E33034088600ECA917 /* options.html in Resources */ = {isa = PBXBuildFile; fileRef = B76921C73034088600ECA917 /* options.html */; };
-		B76921E43034088600ECA917 /* content.js in Resources */ = {isa = PBXBuildFile; fileRef = B76921C83034088600ECA917 /* content.js */; };
-		B76921E53034088600ECA917 /* main.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = B76921C93034088600ECA917 /* main.js.LICENSE.txt */; };
-		B76921E63034088600ECA917 /* content.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = B76921CA3034088600ECA917 /* content.js.LICENSE.txt */; };
-/* LiberNote platform resources begin */
-		9EE46972683AAC4167568E23 /* background.js in Resources (macOS) */ = {isa = PBXBuildFile; fileRef = 86B14ABC8B2F5EBDB13057C0 /* background.js (macOS) */; };
-		03D2499A218DED99886F96E5 /* content.js in Resources (macOS) */ = {isa = PBXBuildFile; fileRef = 5B1FD225C91CCEFE959444CD /* content.js (macOS) */; };
-		B08DD0D5E5BF03F02790F3AC /* content.js.LICENSE.txt in Resources (macOS) */ = {isa = PBXBuildFile; fileRef = 3FA9E1EFB04347A3609FEC89 /* content.js.LICENSE.txt (macOS) */; };
-		12FB7C2CD5AD510790CB31B8 /* images in Resources (macOS) */ = {isa = PBXBuildFile; fileRef = 79B180C548BC33391A982A6C /* images (macOS) */; };
-		012A2FE8782C3C87B8F8E227 /* main.html in Resources (macOS) */ = {isa = PBXBuildFile; fileRef = 17B531EE8254F1C1C20A965C /* main.html (macOS) */; };
-		2CDA49EEB0F3741FABC3B2DA /* main.js in Resources (macOS) */ = {isa = PBXBuildFile; fileRef = E0BB745186C9B8E0F8B67022 /* main.js (macOS) */; };
-		8B6DB5A2D06DC858BBA9A129 /* main.js.LICENSE.txt in Resources (macOS) */ = {isa = PBXBuildFile; fileRef = C8620217BB79635AE76665C1 /* main.js.LICENSE.txt (macOS) */; };
-		11E5C9B0FE170F59D5828B0E /* manifest.json in Resources (macOS) */ = {isa = PBXBuildFile; fileRef = 81773DF24487EE17E50D7ECF /* manifest.json (macOS) */; };
-		03A2EA3BF0900358532CE2DB /* options.html in Resources (macOS) */ = {isa = PBXBuildFile; fileRef = 36ACC7BB112A78F8AE051857 /* options.html (macOS) */; };
-		CD5EE58C4F28A8DA235997D2 /* options.js in Resources (macOS) */ = {isa = PBXBuildFile; fileRef = 32698ACA775A89BCC4BF2E52 /* options.js (macOS) */; };
-		FD94452A3269BD160F00F313 /* options.js.LICENSE.txt in Resources (macOS) */ = {isa = PBXBuildFile; fileRef = CEE537AA6C75546C8D67A571 /* options.js.LICENSE.txt (macOS) */; };
-		B8C2BF03947C5CD164DFB7F7 /* popup.html in Resources (macOS) */ = {isa = PBXBuildFile; fileRef = 623245032808AA53D519D13F /* popup.html (macOS) */; };
-		E954BC0760C549B286CBFACF /* popup.js in Resources (macOS) */ = {isa = PBXBuildFile; fileRef = CCA3C06829F8C47D286B24BE /* popup.js (macOS) */; };
-		9EEC7468B061D4B6D87EEE33 /* popup.js.LICENSE.txt in Resources (macOS) */ = {isa = PBXBuildFile; fileRef = 390209632549C7A914CD285B /* popup.js.LICENSE.txt (macOS) */; };
-		7585B9B113D1E1D6AA0548E3 /* background.js in Resources (iOS) */ = {isa = PBXBuildFile; fileRef = C9FD469DE46725AD8BF2DFEF /* background.js (iOS) */; };
-		657C1F6DEE9180395B29DD8C /* content.js in Resources (iOS) */ = {isa = PBXBuildFile; fileRef = 8627E1D3695E8880BA01B3ED /* content.js (iOS) */; };
-		0289CE5DF2F425D8D7D249FA /* content.js.LICENSE.txt in Resources (iOS) */ = {isa = PBXBuildFile; fileRef = 0559CDEC18BE66FE7A5F31BA /* content.js.LICENSE.txt (iOS) */; };
-		699D7FEB989C0A0F225D04F5 /* images in Resources (iOS) */ = {isa = PBXBuildFile; fileRef = F2BE849F0DCDEF06C46661D4 /* images (iOS) */; };
-		157BB9F74729A9E0F6DF1735 /* main.html in Resources (iOS) */ = {isa = PBXBuildFile; fileRef = CDEFEABF99CFF4C975CF56FA /* main.html (iOS) */; };
-		C94BA4D6217AF177939A0FEC /* main.js in Resources (iOS) */ = {isa = PBXBuildFile; fileRef = DFF385E6517ADF087A290F68 /* main.js (iOS) */; };
-		144194AB4167DD941990F8D1 /* main.js.LICENSE.txt in Resources (iOS) */ = {isa = PBXBuildFile; fileRef = 74DA4E97E5B478089D4EE72F /* main.js.LICENSE.txt (iOS) */; };
-		D451C04891F7358E18C07E59 /* manifest.json in Resources (iOS) */ = {isa = PBXBuildFile; fileRef = 03D76F8C9EC61898BDBFA4FF /* manifest.json (iOS) */; };
-		274E4E208F409BD6529D1500 /* options.html in Resources (iOS) */ = {isa = PBXBuildFile; fileRef = 4836594F9D59CB3A18B150B9 /* options.html (iOS) */; };
-		0F7A5E4B5B691FF245F986CB /* options.js in Resources (iOS) */ = {isa = PBXBuildFile; fileRef = A5EC541074E532209C87D1E0 /* options.js (iOS) */; };
-		C86FFE8E3B85F230766B35BE /* options.js.LICENSE.txt in Resources (iOS) */ = {isa = PBXBuildFile; fileRef = E602959CB6544E5A60EA961F /* options.js.LICENSE.txt (iOS) */; };
-		A5FF1E2AAB6E3934C3CA469E /* popup.html in Resources (iOS) */ = {isa = PBXBuildFile; fileRef = A7B76246B5EFEA1B23E505B9 /* popup.html (iOS) */; };
-		10E58422DF9F504CAC96D4A0 /* popup.js in Resources (iOS) */ = {isa = PBXBuildFile; fileRef = B33D2BA588C16942836944F9 /* popup.js (iOS) */; };
-		0DCF292F9D1852EBF19A9415 /* popup.js.LICENSE.txt in Resources (iOS) */ = {isa = PBXBuildFile; fileRef = 5A08C5324D964C52EFE74AAE /* popup.js.LICENSE.txt (iOS) */; };
-/* LiberNote platform resources end */
+		B8C2BF03947C5CD164DFB7F7 /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = 623245032808AA53D519D13F /* popup.html */; };
+		C86FFE8E3B85F230766B35BE /* options.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = E602959CB6544E5A60EA961F /* options.js.LICENSE.txt */; };
+		C94BA4D6217AF177939A0FEC /* main.js in Resources */ = {isa = PBXBuildFile; fileRef = DFF385E6517ADF087A290F68 /* main.js */; };
+		CD5EE58C4F28A8DA235997D2 /* options.js in Resources */ = {isa = PBXBuildFile; fileRef = 32698ACA775A89BCC4BF2E52 /* options.js */; };
+		D451C04891F7358E18C07E59 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 03D76F8C9EC61898BDBFA4FF /* manifest.json */; };
+		E954BC0760C549B286CBFACF /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = CCA3C06829F8C47D286B24BE /* popup.js */; };
+		FD94452A3269BD160F00F313 /* options.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = CEE537AA6C75546C8D67A571 /* options.js.LICENSE.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -128,6 +98,25 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		03D76F8C9EC61898BDBFA4FF /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
+		0559CDEC18BE66FE7A5F31BA /* content.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = content.js.LICENSE.txt; sourceTree = "<group>"; };
+		17B531EE8254F1C1C20A965C /* main.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = main.html; sourceTree = "<group>"; };
+		32698ACA775A89BCC4BF2E52 /* options.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = options.js; sourceTree = "<group>"; };
+		36ACC7BB112A78F8AE051857 /* options.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = options.html; sourceTree = "<group>"; };
+		390209632549C7A914CD285B /* popup.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = popup.js.LICENSE.txt; sourceTree = "<group>"; };
+		3FA9E1EFB04347A3609FEC89 /* content.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = content.js.LICENSE.txt; sourceTree = "<group>"; };
+		4836594F9D59CB3A18B150B9 /* options.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = options.html; sourceTree = "<group>"; };
+		5A08C5324D964C52EFE74AAE /* popup.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = popup.js.LICENSE.txt; sourceTree = "<group>"; };
+		5B1FD225C91CCEFE959444CD /* content.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = content.js; sourceTree = "<group>"; };
+		623245032808AA53D519D13F /* popup.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = popup.html; sourceTree = "<group>"; };
+		74DA4E97E5B478089D4EE72F /* main.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = main.js.LICENSE.txt; sourceTree = "<group>"; };
+		79B180C548BC33391A982A6C /* images */ = {isa = PBXFileReference; lastKnownFileType = folder; path = images; sourceTree = "<group>"; };
+		81773DF24487EE17E50D7ECF /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
+		8627E1D3695E8880BA01B3ED /* content.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = content.js; sourceTree = "<group>"; };
+		86B14ABC8B2F5EBDB13057C0 /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = background.js; sourceTree = "<group>"; };
+		A5EC541074E532209C87D1E0 /* options.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = options.js; sourceTree = "<group>"; };
+		A7B76246B5EFEA1B23E505B9 /* popup.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = popup.html; sourceTree = "<group>"; };
+		B33D2BA588C16942836944F9 /* popup.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = popup.js; sourceTree = "<group>"; };
 		B76921643034088500ECA917 /* Base */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = Base; path = Base.lproj/Main.html; sourceTree = "<group>"; };
 		B76921653034088500ECA917 /* Icon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Icon.png; sourceTree = "<group>"; };
 		B76921663034088500ECA917 /* Style.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = Style.css; sourceTree = "<group>"; };
@@ -149,50 +138,15 @@
 		B76921933034088600ECA917 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B76921983034088600ECA917 /* LiberNote Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "LiberNote Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		B769219D3034088600ECA917 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		B76921BD3034088600ECA917 /* popup.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = popup.js; path = Resources/popup.js; sourceTree = "<group>"; };
-		B76921BE3034088600ECA917 /* popup.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = popup.js.LICENSE.txt; path = Resources/popup.js.LICENSE.txt; sourceTree = "<group>"; };
-		B76921BF3034088600ECA917 /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = background.js; path = Resources/background.js; sourceTree = "<group>"; };
-		B76921C03034088600ECA917 /* images */ = {isa = PBXFileReference; lastKnownFileType = folder; name = images; path = Resources/images; sourceTree = "<group>"; };
-		B76921C13034088600ECA917 /* popup.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = popup.html; path = Resources/popup.html; sourceTree = "<group>"; };
-		B76921C23034088600ECA917 /* options.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = options.js.LICENSE.txt; path = Resources/options.js.LICENSE.txt; sourceTree = "<group>"; };
-		B76921C33034088600ECA917 /* options.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = options.js; path = Resources/options.js; sourceTree = "<group>"; };
-		B76921C43034088600ECA917 /* main.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = main.js; path = Resources/main.js; sourceTree = "<group>"; };
-		B76921C53034088600ECA917 /* main.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = main.html; path = Resources/main.html; sourceTree = "<group>"; };
-		B76921C63034088600ECA917 /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = manifest.json; path = Resources/manifest.json; sourceTree = "<group>"; };
-		B76921C73034088600ECA917 /* options.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = options.html; path = Resources/options.html; sourceTree = "<group>"; };
-		B76921C83034088600ECA917 /* content.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = content.js; path = Resources/content.js; sourceTree = "<group>"; };
-		B76921C93034088600ECA917 /* main.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = main.js.LICENSE.txt; path = Resources/main.js.LICENSE.txt; sourceTree = "<group>"; };
-		B76921CA3034088600ECA917 /* content.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = content.js.LICENSE.txt; path = Resources/content.js.LICENSE.txt; sourceTree = "<group>"; };
-/* LiberNote platform resources begin */
-		86B14ABC8B2F5EBDB13057C0 /* background.js (macOS) */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = background.js; sourceTree = "<group>"; };
-		5B1FD225C91CCEFE959444CD /* content.js (macOS) */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = content.js; sourceTree = "<group>"; };
-		3FA9E1EFB04347A3609FEC89 /* content.js.LICENSE.txt (macOS) */ = {isa = PBXFileReference; lastKnownFileType = text; path = content.js.LICENSE.txt; sourceTree = "<group>"; };
-		79B180C548BC33391A982A6C /* images (macOS) */ = {isa = PBXFileReference; lastKnownFileType = folder; path = images; sourceTree = "<group>"; };
-		17B531EE8254F1C1C20A965C /* main.html (macOS) */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = main.html; sourceTree = "<group>"; };
-		E0BB745186C9B8E0F8B67022 /* main.js (macOS) */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = main.js; sourceTree = "<group>"; };
-		C8620217BB79635AE76665C1 /* main.js.LICENSE.txt (macOS) */ = {isa = PBXFileReference; lastKnownFileType = text; path = main.js.LICENSE.txt; sourceTree = "<group>"; };
-		81773DF24487EE17E50D7ECF /* manifest.json (macOS) */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
-		36ACC7BB112A78F8AE051857 /* options.html (macOS) */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = options.html; sourceTree = "<group>"; };
-		32698ACA775A89BCC4BF2E52 /* options.js (macOS) */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = options.js; sourceTree = "<group>"; };
-		CEE537AA6C75546C8D67A571 /* options.js.LICENSE.txt (macOS) */ = {isa = PBXFileReference; lastKnownFileType = text; path = options.js.LICENSE.txt; sourceTree = "<group>"; };
-		623245032808AA53D519D13F /* popup.html (macOS) */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = popup.html; sourceTree = "<group>"; };
-		CCA3C06829F8C47D286B24BE /* popup.js (macOS) */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = popup.js; sourceTree = "<group>"; };
-		390209632549C7A914CD285B /* popup.js.LICENSE.txt (macOS) */ = {isa = PBXFileReference; lastKnownFileType = text; path = popup.js.LICENSE.txt; sourceTree = "<group>"; };
-		C9FD469DE46725AD8BF2DFEF /* background.js (iOS) */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = background.js; sourceTree = "<group>"; };
-		8627E1D3695E8880BA01B3ED /* content.js (iOS) */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = content.js; sourceTree = "<group>"; };
-		0559CDEC18BE66FE7A5F31BA /* content.js.LICENSE.txt (iOS) */ = {isa = PBXFileReference; lastKnownFileType = text; path = content.js.LICENSE.txt; sourceTree = "<group>"; };
-		F2BE849F0DCDEF06C46661D4 /* images (iOS) */ = {isa = PBXFileReference; lastKnownFileType = folder; path = images; sourceTree = "<group>"; };
-		CDEFEABF99CFF4C975CF56FA /* main.html (iOS) */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = main.html; sourceTree = "<group>"; };
-		DFF385E6517ADF087A290F68 /* main.js (iOS) */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = main.js; sourceTree = "<group>"; };
-		74DA4E97E5B478089D4EE72F /* main.js.LICENSE.txt (iOS) */ = {isa = PBXFileReference; lastKnownFileType = text; path = main.js.LICENSE.txt; sourceTree = "<group>"; };
-		03D76F8C9EC61898BDBFA4FF /* manifest.json (iOS) */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
-		4836594F9D59CB3A18B150B9 /* options.html (iOS) */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = options.html; sourceTree = "<group>"; };
-		A5EC541074E532209C87D1E0 /* options.js (iOS) */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = options.js; sourceTree = "<group>"; };
-		E602959CB6544E5A60EA961F /* options.js.LICENSE.txt (iOS) */ = {isa = PBXFileReference; lastKnownFileType = text; path = options.js.LICENSE.txt; sourceTree = "<group>"; };
-		A7B76246B5EFEA1B23E505B9 /* popup.html (iOS) */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = popup.html; sourceTree = "<group>"; };
-		B33D2BA588C16942836944F9 /* popup.js (iOS) */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = popup.js; sourceTree = "<group>"; };
-		5A08C5324D964C52EFE74AAE /* popup.js.LICENSE.txt (iOS) */ = {isa = PBXFileReference; lastKnownFileType = text; path = popup.js.LICENSE.txt; sourceTree = "<group>"; };
-/* LiberNote platform resources end */
+		C8620217BB79635AE76665C1 /* main.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = main.js.LICENSE.txt; sourceTree = "<group>"; };
+		C9FD469DE46725AD8BF2DFEF /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = background.js; sourceTree = "<group>"; };
+		CCA3C06829F8C47D286B24BE /* popup.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = popup.js; sourceTree = "<group>"; };
+		CDEFEABF99CFF4C975CF56FA /* main.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = main.html; sourceTree = "<group>"; };
+		CEE537AA6C75546C8D67A571 /* options.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = options.js.LICENSE.txt; sourceTree = "<group>"; };
+		DFF385E6517ADF087A290F68 /* main.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = main.js; sourceTree = "<group>"; };
+		E0BB745186C9B8E0F8B67022 /* main.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = main.js; sourceTree = "<group>"; };
+		E602959CB6544E5A60EA961F /* options.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = options.js.LICENSE.txt; sourceTree = "<group>"; };
+		F2BE849F0DCDEF06C46661D4 /* images */ = {isa = PBXFileReference; lastKnownFileType = folder; path = images; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -219,6 +173,48 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		62E8F156DAC7D3F3EDFA3BB5 /* Resources-macOS */ = {
+			isa = PBXGroup;
+			children = (
+				86B14ABC8B2F5EBDB13057C0 /* background.js */,
+				5B1FD225C91CCEFE959444CD /* content.js */,
+				3FA9E1EFB04347A3609FEC89 /* content.js.LICENSE.txt */,
+				79B180C548BC33391A982A6C /* images */,
+				17B531EE8254F1C1C20A965C /* main.html */,
+				E0BB745186C9B8E0F8B67022 /* main.js */,
+				C8620217BB79635AE76665C1 /* main.js.LICENSE.txt */,
+				81773DF24487EE17E50D7ECF /* manifest.json */,
+				36ACC7BB112A78F8AE051857 /* options.html */,
+				32698ACA775A89BCC4BF2E52 /* options.js */,
+				CEE537AA6C75546C8D67A571 /* options.js.LICENSE.txt */,
+				623245032808AA53D519D13F /* popup.html */,
+				CCA3C06829F8C47D286B24BE /* popup.js */,
+				390209632549C7A914CD285B /* popup.js.LICENSE.txt */,
+			);
+			path = "Resources-macOS";
+			sourceTree = "<group>";
+		};
+		AB69A109443116D91726AB5F /* Resources-iOS */ = {
+			isa = PBXGroup;
+			children = (
+				C9FD469DE46725AD8BF2DFEF /* background.js */,
+				8627E1D3695E8880BA01B3ED /* content.js */,
+				0559CDEC18BE66FE7A5F31BA /* content.js.LICENSE.txt */,
+				F2BE849F0DCDEF06C46661D4 /* images */,
+				CDEFEABF99CFF4C975CF56FA /* main.html */,
+				DFF385E6517ADF087A290F68 /* main.js */,
+				74DA4E97E5B478089D4EE72F /* main.js.LICENSE.txt */,
+				03D76F8C9EC61898BDBFA4FF /* manifest.json */,
+				4836594F9D59CB3A18B150B9 /* options.html */,
+				A5EC541074E532209C87D1E0 /* options.js */,
+				E602959CB6544E5A60EA961F /* options.js.LICENSE.txt */,
+				A7B76246B5EFEA1B23E505B9 /* popup.html */,
+				B33D2BA588C16942836944F9 /* popup.js */,
+				5A08C5324D964C52EFE74AAE /* popup.js.LICENSE.txt */,
+			);
+			path = "Resources-iOS";
+			sourceTree = "<group>";
+		};
 		B769215C3034088400ECA917 = {
 			isa = PBXGroup;
 			children = (
@@ -312,72 +308,6 @@
 			path = "macOS (Extension)";
 			sourceTree = "<group>";
 		};
-		B76921BC3034088600ECA917 /* Resources */ = {
-			isa = PBXGroup;
-			children = (
-				B76921BD3034088600ECA917 /* popup.js */,
-				B76921BE3034088600ECA917 /* popup.js.LICENSE.txt */,
-				B76921BF3034088600ECA917 /* background.js */,
-				B76921C03034088600ECA917 /* images */,
-				B76921C13034088600ECA917 /* popup.html */,
-				B76921C23034088600ECA917 /* options.js.LICENSE.txt */,
-				B76921C33034088600ECA917 /* options.js */,
-				B76921C43034088600ECA917 /* main.js */,
-				B76921C53034088600ECA917 /* main.html */,
-				B76921C63034088600ECA917 /* manifest.json */,
-				B76921C73034088600ECA917 /* options.html */,
-				B76921C83034088600ECA917 /* content.js */,
-				B76921C93034088600ECA917 /* main.js.LICENSE.txt */,
-				B76921CA3034088600ECA917 /* content.js.LICENSE.txt */,
-			);
-			name = Resources;
-			path = "Shared (Extension)";
-			sourceTree = SOURCE_ROOT;
-		};
-/* LiberNote platform resources begin */
-		62E8F156DAC7D3F3EDFA3BB5 /* Resources-macOS */ = {
-			isa = PBXGroup;
-			children = (
-				86B14ABC8B2F5EBDB13057C0 /* background.js (macOS) */,
-				5B1FD225C91CCEFE959444CD /* content.js (macOS) */,
-				3FA9E1EFB04347A3609FEC89 /* content.js.LICENSE.txt (macOS) */,
-				79B180C548BC33391A982A6C /* images (macOS) */,
-				17B531EE8254F1C1C20A965C /* main.html (macOS) */,
-				E0BB745186C9B8E0F8B67022 /* main.js (macOS) */,
-				C8620217BB79635AE76665C1 /* main.js.LICENSE.txt (macOS) */,
-				81773DF24487EE17E50D7ECF /* manifest.json (macOS) */,
-				36ACC7BB112A78F8AE051857 /* options.html (macOS) */,
-				32698ACA775A89BCC4BF2E52 /* options.js (macOS) */,
-				CEE537AA6C75546C8D67A571 /* options.js.LICENSE.txt (macOS) */,
-				623245032808AA53D519D13F /* popup.html (macOS) */,
-				CCA3C06829F8C47D286B24BE /* popup.js (macOS) */,
-				390209632549C7A914CD285B /* popup.js.LICENSE.txt (macOS) */,
-			);
-			path = "Resources-macOS";
-			sourceTree = "<group>";
-		};
-		AB69A109443116D91726AB5F /* Resources-iOS */ = {
-			isa = PBXGroup;
-			children = (
-				C9FD469DE46725AD8BF2DFEF /* background.js (iOS) */,
-				8627E1D3695E8880BA01B3ED /* content.js (iOS) */,
-				0559CDEC18BE66FE7A5F31BA /* content.js.LICENSE.txt (iOS) */,
-				F2BE849F0DCDEF06C46661D4 /* images (iOS) */,
-				CDEFEABF99CFF4C975CF56FA /* main.html (iOS) */,
-				DFF385E6517ADF087A290F68 /* main.js (iOS) */,
-				74DA4E97E5B478089D4EE72F /* main.js.LICENSE.txt (iOS) */,
-				03D76F8C9EC61898BDBFA4FF /* manifest.json (iOS) */,
-				4836594F9D59CB3A18B150B9 /* options.html (iOS) */,
-				A5EC541074E532209C87D1E0 /* options.js (iOS) */,
-				E602959CB6544E5A60EA961F /* options.js.LICENSE.txt (iOS) */,
-				A7B76246B5EFEA1B23E505B9 /* popup.html (iOS) */,
-				B33D2BA588C16942836944F9 /* popup.js (iOS) */,
-				5A08C5324D964C52EFE74AAE /* popup.js.LICENSE.txt (iOS) */,
-			);
-			path = "Resources-iOS";
-			sourceTree = "<group>";
-		};
-/* LiberNote platform resources end */
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -522,39 +452,39 @@
 		B769218C3034088600ECA917 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
-				7585B9B113D1E1D6AA0548E3 /* background.js in Resources (iOS) */,
-				657C1F6DEE9180395B29DD8C /* content.js in Resources (iOS) */,
-				0289CE5DF2F425D8D7D249FA /* content.js.LICENSE.txt in Resources (iOS) */,
-				699D7FEB989C0A0F225D04F5 /* images in Resources (iOS) */,
-				157BB9F74729A9E0F6DF1735 /* main.html in Resources (iOS) */,
-				C94BA4D6217AF177939A0FEC /* main.js in Resources (iOS) */,
-				144194AB4167DD941990F8D1 /* main.js.LICENSE.txt in Resources (iOS) */,
-				D451C04891F7358E18C07E59 /* manifest.json in Resources (iOS) */,
-				274E4E208F409BD6529D1500 /* options.html in Resources (iOS) */,
-				0F7A5E4B5B691FF245F986CB /* options.js in Resources (iOS) */,
-				C86FFE8E3B85F230766B35BE /* options.js.LICENSE.txt in Resources (iOS) */,
-				A5FF1E2AAB6E3934C3CA469E /* popup.html in Resources (iOS) */,
-				10E58422DF9F504CAC96D4A0 /* popup.js in Resources (iOS) */,
-				0DCF292F9D1852EBF19A9415 /* popup.js.LICENSE.txt in Resources (iOS) */,
+				7585B9B113D1E1D6AA0548E3 /* background.js in Resources */,
+				657C1F6DEE9180395B29DD8C /* content.js in Resources */,
+				0289CE5DF2F425D8D7D249FA /* content.js.LICENSE.txt in Resources */,
+				699D7FEB989C0A0F225D04F5 /* images in Resources */,
+				157BB9F74729A9E0F6DF1735 /* main.html in Resources */,
+				C94BA4D6217AF177939A0FEC /* main.js in Resources */,
+				144194AB4167DD941990F8D1 /* main.js.LICENSE.txt in Resources */,
+				D451C04891F7358E18C07E59 /* manifest.json in Resources */,
+				274E4E208F409BD6529D1500 /* options.html in Resources */,
+				0F7A5E4B5B691FF245F986CB /* options.js in Resources */,
+				C86FFE8E3B85F230766B35BE /* options.js.LICENSE.txt in Resources */,
+				A5FF1E2AAB6E3934C3CA469E /* popup.html in Resources */,
+				10E58422DF9F504CAC96D4A0 /* popup.js in Resources */,
+				0DCF292F9D1852EBF19A9415 /* popup.js.LICENSE.txt in Resources */,
 			);
 		};
 		B76921963034088600ECA917 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
-				9EE46972683AAC4167568E23 /* background.js in Resources (macOS) */,
-				03D2499A218DED99886F96E5 /* content.js in Resources (macOS) */,
-				B08DD0D5E5BF03F02790F3AC /* content.js.LICENSE.txt in Resources (macOS) */,
-				12FB7C2CD5AD510790CB31B8 /* images in Resources (macOS) */,
-				012A2FE8782C3C87B8F8E227 /* main.html in Resources (macOS) */,
-				2CDA49EEB0F3741FABC3B2DA /* main.js in Resources (macOS) */,
-				8B6DB5A2D06DC858BBA9A129 /* main.js.LICENSE.txt in Resources (macOS) */,
-				11E5C9B0FE170F59D5828B0E /* manifest.json in Resources (macOS) */,
-				03A2EA3BF0900358532CE2DB /* options.html in Resources (macOS) */,
-				CD5EE58C4F28A8DA235997D2 /* options.js in Resources (macOS) */,
-				FD94452A3269BD160F00F313 /* options.js.LICENSE.txt in Resources (macOS) */,
-				B8C2BF03947C5CD164DFB7F7 /* popup.html in Resources (macOS) */,
-				E954BC0760C549B286CBFACF /* popup.js in Resources (macOS) */,
-				9EEC7468B061D4B6D87EEE33 /* popup.js.LICENSE.txt in Resources (macOS) */,
+				9EE46972683AAC4167568E23 /* background.js in Resources */,
+				03D2499A218DED99886F96E5 /* content.js in Resources */,
+				B08DD0D5E5BF03F02790F3AC /* content.js.LICENSE.txt in Resources */,
+				12FB7C2CD5AD510790CB31B8 /* images in Resources */,
+				012A2FE8782C3C87B8F8E227 /* main.html in Resources */,
+				2CDA49EEB0F3741FABC3B2DA /* main.js in Resources */,
+				8B6DB5A2D06DC858BBA9A129 /* main.js.LICENSE.txt in Resources */,
+				11E5C9B0FE170F59D5828B0E /* manifest.json in Resources */,
+				03A2EA3BF0900358532CE2DB /* options.html in Resources */,
+				CD5EE58C4F28A8DA235997D2 /* options.js in Resources */,
+				FD94452A3269BD160F00F313 /* options.js.LICENSE.txt in Resources */,
+				B8C2BF03947C5CD164DFB7F7 /* popup.html in Resources */,
+				E954BC0760C549B286CBFACF /* popup.js in Resources */,
+				9EEC7468B061D4B6D87EEE33 /* popup.js.LICENSE.txt in Resources */,
 			);
 		};
 /* End PBXResourcesBuildPhase section */
@@ -757,6 +687,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = Y76CQ4XHJU;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "iOS (Extension)/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "LiberNote Extension";
@@ -790,6 +721,7 @@
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = Y76CQ4XHJU;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "iOS (Extension)/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = "LiberNote Extension";
@@ -824,8 +756,10 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = Y76CQ4XHJU;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "iOS (App)/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = LiberNote;
@@ -848,6 +782,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.chim0.LiberNote;
 				PRODUCT_NAME = LiberNote;
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = iphoneos;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -864,8 +799,10 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = Y76CQ4XHJU;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "iOS (App)/Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = LiberNote;
@@ -888,6 +825,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.chim0.LiberNote;
 				PRODUCT_NAME = LiberNote;
+				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = iphoneos;
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;

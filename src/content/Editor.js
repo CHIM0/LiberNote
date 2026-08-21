@@ -610,12 +610,20 @@ function Editor({rects}) {
             eventBus.emit('clearTextRects');
             await NoteSetStore.setActive(window.location.hostname, setId);
             if(requestId !== switchRequestRef.current) return;
+            const iosSafari = document.getElementById('libernote-interact-layer')
+                ?.getAttribute('data-libernote-platform') === 'safari-ios';
+            if(iosSafari){
+                const sets = await NoteSetStore.list(window.location.hostname);
+                if(requestId !== switchRequestRef.current) return;
+                setNoteSets(sets);
+                setActiveNoteSet(sets.find(item => item.setId === setId) ?? null);
+            }
         }catch(error){
             setNoteSetNotice(`切换失败：${error.message}`);
         }
     }
-    async function createNoteSet(){
-        const name = window.prompt('新笔记集名称');
+    async function createNoteSet(requestedName){
+        const name = requestedName ?? window.prompt('新笔记集名称');
         if(name === null) return;
         setNoteSetNotice('');
         try{
@@ -623,8 +631,10 @@ function Editor({rects}) {
             const created = await NoteSetStore.create(window.location.hostname, name);
             setNoteSets(await NoteSetStore.list(window.location.hostname));
             setActiveNoteSet(created);
+            return created;
         }catch(error){
             setNoteSetNotice(`创建失败：${error.message}`);
+            return null;
         }
     }
     // TODO 鼠标进入editor之后复原selector状态

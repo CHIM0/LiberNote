@@ -47,6 +47,10 @@ npm run build:safari:ios    # .output/safari/ios
 npm run build:safari        # both Safari resource trees
 ```
 
+Use `npm run build:installables` for one isolated build of the Chrome unpacked extension/ZIP, unsigned macOS Debug app/ZIP, iOS Simulator Debug app/ZIP, and Personal Team development-signed iOS device IPA under `.output/installables/`. The command derives the Apple Development Team from the existing app and extension provisioning profiles, then synchronizes resources and builds Xcode targets only inside a copied Apple project so Xcode-generated state cannot modify the tracked project.
+
+The device IPA requires a local Apple Development certificate, automatic provisioning, and Developer Mode on the target device. Its development profile is temporary and is not a TestFlight or App Store distribution build.
+
 Safari targets require Safari 16.4 or newer. The Apple project declares macOS 12.0 and iOS/iPadOS 16.4 deployment targets and uses the base bundle identifier `com.chim0.LiberNote`.
 
 ## Apple host-app workflow

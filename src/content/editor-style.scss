@@ -1225,6 +1225,41 @@ $motion: cubic-bezier(.22, 1, .36, 1);
         overflow-y: auto;
         overscroll-behavior: contain;
     }
+
+    .libernote-note-set-create{
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: center;
+        gap: 5px;
+
+        input{
+            box-sizing: border-box;
+            min-width: 0;
+            height: 36px;
+            padding: 0 9px;
+            border: 1px solid rgba(98,116,245,.24);
+            border-radius: 10px;
+            outline: 0;
+            background: rgba(255,255,255,.72);
+            color: #343846;
+            font: inherit;
+            -webkit-appearance: none;
+
+            &:focus{ box-shadow: 0 0 0 3px rgba(98,116,245,.14); }
+        }
+
+        button{
+            height: 36px;
+            padding: 0 7px;
+            border-radius: 9px;
+            background: rgba(98,116,245,.13);
+            color: #4f61e5;
+            font-size: 11px;
+            touch-action: manipulation;
+
+            &:last-child{ background: rgba(49,55,77,.06); color: rgba(71,78,98,.72); }
+        }
+    }
     .libernote-note-set-active,
     .libernote-note-set-activating{
         box-shadow: inset 0 0 0 1px rgba(98,116,245,.22);
@@ -1493,7 +1528,7 @@ $motion: cubic-bezier(.22, 1, .36, 1);
     max-height: min(610px, calc(100svh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
     max-height: min(610px, calc(100dvh - 28px - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
 
-    > header{ grid-template-columns: auto minmax(0, 1fr) repeat(3, 30px); }
+    > header{ grid-template-columns: auto minmax(0, 1fr) 30px; }
 
     .libernote-desktop-note-preview-source{ display: none; }
 }
@@ -1930,6 +1965,67 @@ img.libernote-button-img{
     .libernote-note-rail-magnification,
     .libernote-note-rail-subtrack,
     .libernote-preview-inline-editor{ animation: none; }
+}
+
+// iOS Safari repaints fixed backdrop-filter surfaces during asynchronous page
+// scrolling. Keep the same opaque-glass silhouette without continuously
+// re-blurring the page behind every overlay frame. Do not force a transform
+// layer here: previews already animate their position and must keep following
+// the annotated element while Safari performs asynchronous scrolling.
+#libernote-interact-layer[data-libernote-platform="safari-ios"]{
+    // Attached note affordances use document coordinates so WebKit's
+    // asynchronous scroller moves them in the compositor instead of waiting
+    // for a React top/left update on every scroll frame. Fixed toolbars remain
+    // fixed because a positioned ancestor alone is not their containing block.
+    position: absolute;
+    inset: 0 0 auto;
+    height: 0;
+
+    .libernote-touch-note-pin,
+    .libernote-desktop-note-preview:not(.libernote-desktop-note-preview-detached){
+        position: absolute;
+    }
+
+    // The rail belongs to the fixed touch toolbar, not to the document-space
+    // note affordances above. Preserve their relative geometry while scrolling.
+    .libernote-note-rail-touch{ position: fixed; }
+
+    .libernote-editor-buttons,
+    .libernote-touch-text-note-action,
+    .libernote-note-set-popover,
+    .libernote-note-rail,
+    .libernote-note-rail-subtrack,
+    .libernote-desktop-note-preview,
+    .libernote-touch-note-preview,
+    .libernote-touch-palette,
+    .libernote-note-navigation-notice{
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+
+    .libernote-desktop-note-preview,
+    .libernote-touch-note-preview{
+        background: rgba(250,252,255,.985);
+    }
+
+    @media (prefers-color-scheme: dark){
+        .libernote-desktop-note-preview,
+        .libernote-touch-note-preview{
+            background: rgba(29,35,51,.985);
+        }
+    }
+}
+
+// Mobile Safari can keep :hover matched after a tap. Momentary preview-header
+// controls must return to their resting appearance after touchend, while a
+// genuinely pinned control keeps its aria-pressed styling.
+@media (hover: none) and (pointer: coarse){
+    #libernote-interact-layer[data-libernote-platform="safari-ios"]
+    .libernote-desktop-note-preview > header button:not([aria-pressed="true"]):hover{
+        background: transparent;
+        color: inherit;
+        transform: none;
+    }
 }
 
 /*
@@ -2526,29 +2622,30 @@ img.libernote-button-img{
             width: 32px;
             height: 16px;
             place-items: center;
-            border-radius: 999px;
-            background: linear-gradient(135deg, rgba(255,255,255,.58), rgba(93,109,247,.11));
-            box-shadow: inset 0 1px 0 rgba(255,255,255,.84), 0 4px 11px rgba(48,63,165,.10);
+            border-radius: 0;
+            background: transparent;
+            box-shadow: none;
             transform: scale(1);
             transform-origin: center;
-            transition: color .18s ease, background .2s ease, box-shadow .22s ease, transform .26s cubic-bezier(.16,1.4,.3,1);
+            transition: color .18s ease, transform .26s cubic-bezier(.16,1.4,.3,1);
         }
 
         &:hover .libernote-note-rail-handle,
         &:focus-visible .libernote-note-rail-handle{
-            background: linear-gradient(135deg, rgba(255,255,255,.76), rgba(93,109,247,.19));
-            box-shadow: inset 0 1px 0 rgba(255,255,255,.94), 0 6px 14px rgba(48,63,165,.14);
-            transform: scale(1.10,.94);
+            background: transparent;
+            box-shadow: none;
+            transform: scale(1.10);
         }
 
         &:focus-visible .libernote-note-rail-handle{
-            box-shadow: inset 0 1px 0 rgba(255,255,255,.94), 0 0 0 2px rgba(93,109,247,.28), 0 6px 14px rgba(48,63,165,.14);
+            box-shadow: none;
         }
 
         &:active .libernote-note-rail-handle{ transform: scale(.94,.86); }
 
         &[aria-expanded="true"] .libernote-note-rail-handle{
-            background: linear-gradient(135deg, rgba(114,130,248,.22), rgba(95,214,209,.12));
+            background: transparent;
+            box-shadow: none;
         }
 
         svg{ transform-origin: center; filter: drop-shadow(0 1px 2px rgba(50,64,165,.16)); }
@@ -2592,22 +2689,23 @@ img.libernote-button-img{
             }
 
             .libernote-note-rail-handle{
-                background: linear-gradient(135deg, rgba(255,255,255,.075), rgba(138,153,255,.13));
-                box-shadow: inset 0 1px 0 rgba(255,255,255,.10), 0 5px 13px rgba(0,0,0,.22);
+                background: transparent;
+                box-shadow: none;
             }
 
             &:hover .libernote-note-rail-handle,
             &:focus-visible .libernote-note-rail-handle{
-                background: linear-gradient(135deg, rgba(255,255,255,.12), rgba(138,153,255,.22));
-                box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 6px 15px rgba(0,0,0,.28);
+                background: transparent;
+                box-shadow: none;
             }
 
             &:focus-visible .libernote-note-rail-handle{
-                box-shadow: inset 0 1px 0 rgba(255,255,255,.14), 0 0 0 2px rgba(154,167,255,.34), 0 6px 15px rgba(0,0,0,.28);
+                box-shadow: none;
             }
 
             &[aria-expanded="true"] .libernote-note-rail-handle{
-                background: linear-gradient(135deg, rgba(138,153,255,.22), rgba(95,214,209,.10));
+                background: transparent;
+                box-shadow: none;
             }
         }
         .libernote-preview-inline-confirm{

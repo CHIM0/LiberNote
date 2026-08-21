@@ -8,9 +8,10 @@ const TOOLBAR_BOTTOM = 82;
 const toolbarPath = [
     `M 20 ${TOOLBAR_TOP}`,
     'H 116',
-    'C 123 24 126 18 133 18',
-    'H 155',
-    'C 162 18 165 24 172 24',
+    'C 123 24 127 20 133 17',
+    'C 137 14 140 13 144 13',
+    'C 148 13 151 14 156 17',
+    'C 161 20 165 24 172 24',
     `Q 190 ${TOOLBAR_TOP} 190 44`,
     `V 62 Q 190 ${TOOLBAR_BOTTOM} 170 ${TOOLBAR_BOTTOM}`,
     `H 20 Q 0 ${TOOLBAR_BOTTOM} 0 62`,

@@ -2,81 +2,14 @@ import React,{useMemo, useState, useEffect, useLayoutEffect, useRef} from 'react
 import "./Animation.scss";
 import "./selected-rect.scss"
 import {computeLiquidMetrics, smoothstep01} from './liquidPhysics';
+import {
+    buildLiquidPath,
+    round2,
+    roundedRectOutlinePoints,
+} from './liquid/svgModel.js';
 
 function clamp(value, min, max){
     return Math.min(Math.max(value, min), max);
-}
-
-function round2(value){
-    return Math.round(value * 100) / 100;
-}
-
-const LIQUID_TOTAL_POINTS = 176;
-const LIQUID_EDGE_POINTS = 32;
-const LIQUID_CORNER_POINTS = 12;
-
-// 固定分段采样：四条直边各 32 点、四个圆角弧各 12 点（含接缝重复点）。
-// 任何形状的第 i 个点都对应同一个“语义位置”（上边第 k 点 / 右上弧第 k 点 …），
-// 因此不同宽高比的矩形之间按索引变形时，点与点一一对应，不会拉出梯形。
-function roundedRectOutlinePoints(rect, radius){
-    const r = clamp(radius, 0, Math.min(rect.width, rect.height) / 2);
-    const left = rect.left;
-    const top = rect.top;
-    const right = left + rect.width;
-    const bottom = top + rect.height;
-    const x0 = left + r;
-    const x1 = right - r;
-    const y0 = top + r;
-    const y1 = bottom - r;
-    const points = [];
-    const pushEdge = (ax, ay, bx, by, nx, ny) => {
-        for(let i = 0; i < LIQUID_EDGE_POINTS; i++){
-            const t = i / (LIQUID_EDGE_POINTS - 1);
-            points.push({x: ax + (bx - ax) * t, y: ay + (by - ay) * t, nx, ny});
-        }
-    };
-    const pushArc = (cx, cy, startAngle, endAngle) => {
-        for(let i = 0; i < LIQUID_CORNER_POINTS; i++){
-            const angle = startAngle + (endAngle - startAngle) * i / (LIQUID_CORNER_POINTS - 1);
-            points.push({
-                x: cx + r * Math.cos(angle),
-                y: cy + r * Math.sin(angle),
-                nx: Math.cos(angle),
-                ny: Math.sin(angle),
-            });
-        }
-    };
-    pushEdge(x0, top, x1, top, 0, -1);
-    pushArc(x1, y0, -Math.PI / 2, 0);
-    pushEdge(right, y0, right, y1, 1, 0);
-    pushArc(x1, y1, 0, Math.PI / 2);
-    pushEdge(x1, bottom, x0, bottom, 0, 1);
-    pushArc(x0, y1, Math.PI / 2, Math.PI);
-    pushEdge(left, y1, left, y0, -1, 0);
-    pushArc(x0, y0, Math.PI, Math.PI * 1.5);
-    return points;
-}
-
-// 对预计算好的轮廓点施加局部凸起，生成 d 字符串
-function buildLiquidPath(outlinePoints, anchor, bulge, sigma){
-    const parts = [];
-    const cutoffSq = sigma * sigma * 16;
-    const twoSigmaSq = 2 * sigma * sigma;
-    for(let index = 0; index < outlinePoints.length; index++){
-        const point = outlinePoints[index];
-        const dx = point.x - anchor.x;
-        const dy = point.y - anchor.y;
-        const distSq = dx * dx + dy * dy;
-        const command = index === 0 ? 'M' : 'L';
-        if(distSq > cutoffSq){
-            // 远离锚点的点位移≈0（exp < 0.0003），直接输出原坐标，跳过开方/指数
-            parts.push(`${command}${round2(point.x)} ${round2(point.y)}`);
-            continue;
-        }
-        const falloff = Math.exp(-distSq / twoSigmaSq);
-        parts.push(`${command}${round2(point.x + point.nx * bulge * falloff)} ${round2(point.y + point.ny * bulge * falloff)}`);
-    }
-    return `${parts.join('')}Z`;
 }
 
 function pathBounds(d){

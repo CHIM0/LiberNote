@@ -153,12 +153,13 @@ describe('Safari liquid runtime integration', () => {
         expect(document.querySelectorAll('#libernote-liquid-layer')).toHaveLength(1);
     });
 
-    it('resubmits a stationary selection after captured scroll and removes the listener on teardown', () => {
+    it('resubmits after resize, then keeps the selection removed after captured scroll', () => {
         const viewportWindow = eventWindow();
         const canvas = {style:{}};
         const manager = {
             getStatus:() => LIQUID_STATUS_READY,
             update:vi.fn(),
+            fadeOut:vi.fn(),
             remove:vi.fn(),
             destroy:vi.fn(),
         };
@@ -184,19 +185,42 @@ describe('Safari liquid runtime integration', () => {
         });
         expect(manager.update).toHaveBeenCalledTimes(1);
 
-        rect = {...rect, top:22};
-        viewportWindow.dispatch('scroll');
-        expect(manager.update).toHaveBeenCalledTimes(1);
-        act(() => viewportWindow.flushFrames());
-        expect(manager.update).toHaveBeenCalledTimes(2);
-        expect(manager.update.mock.calls.at(-1)[1].shape).toMatchObject({top:22});
-
         rect = {...rect, left:55};
         viewportWindow.innerWidth = 900;
         viewportWindow.dispatch('resize');
         act(() => viewportWindow.flushFrames());
-        expect(manager.update).toHaveBeenCalledTimes(3);
+        expect(manager.update).toHaveBeenCalledTimes(2);
         expect(manager.update.mock.calls.at(-1)[1].shape).toMatchObject({left:55});
+
+        rect = {...rect, top:22};
+        viewportWindow.dispatch('scroll');
+        expect(manager.fadeOut).toHaveBeenCalledWith('element', 150);
+        act(() => viewportWindow.flushFrames());
+        expect(manager.update).toHaveBeenCalledTimes(2);
+
+        rect = {...rect, left:70};
+        viewportWindow.innerWidth = 880;
+        viewportWindow.dispatch('resize');
+        act(() => viewportWindow.flushFrames());
+        expect(manager.update).toHaveBeenCalledTimes(2);
+
+        act(() => {
+            root.render(React.createElement(
+                SafariLiquidProvider,
+                {service},
+                React.createElement(SafariWebGLLiquidRect, {
+                    element,
+                    sourceId:'element',
+                    priority:20,
+                    pointPosition:{x:96, y:84},
+                }),
+            ));
+        });
+        expect(manager.update).toHaveBeenCalledTimes(3);
+        expect(manager.update.mock.calls.at(-1)[1]).toMatchObject({
+            shape:{left:70, top:22},
+            pointPosition:{x:96, y:84},
+        });
 
         act(() => root.unmount());
         service.destroy();

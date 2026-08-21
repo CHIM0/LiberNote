@@ -17,8 +17,13 @@ function NoteSetPopover({
     const [closing, setClosing] = useState(false);
     const [activatingSetId, setActivatingSetId] = useState(null);
     const [busy, setBusy] = useState(false);
+    const [creating, setCreating] = useState(false);
+    const [draftName, setDraftName] = useState('');
     const rootRef = useRef(null);
     const activeSet = noteSets.find(noteSet => noteSet.setId === activeSetId);
+    const iosTouchPlacement = placement === 'touch'
+        && document.getElementById('libernote-interact-layer')
+            ?.getAttribute('data-libernote-platform') === 'safari-ios';
 
     useEffect(() => {
         if(!open) return undefined;
@@ -43,6 +48,8 @@ function NoteSetPopover({
         setOpen(false);
         setClosing(false);
         setActivatingSetId(null);
+        setCreating(false);
+        setDraftName('');
         afterClose?.();
     }
 
@@ -51,11 +58,43 @@ function NoteSetPopover({
         setBusy(true);
         setActivatingSetId(noteSet.setId);
         await delay(ACTIVATION_MS);
+        if(iosTouchPlacement){
+            setClosing(true);
+            await delay(FADE_MS);
+            setOpen(false);
+            setClosing(false);
+            setActivatingSetId(null);
+            await onSwitchNoteSet(noteSet.setId);
+            setBusy(false);
+            return;
+        }
         await onSwitchNoteSet(noteSet.setId);
         setClosing(true);
         await delay(FADE_MS);
         setOpen(false);
         setClosing(false);
+        setActivatingSetId(null);
+        setBusy(false);
+    }
+
+    async function createFromTouchToolbar(event) {
+        event.preventDefault();
+        const name = draftName.trim();
+        if(!name || busy) return;
+        setBusy(true);
+        setClosing(true);
+        await delay(FADE_MS);
+        setOpen(false);
+        setClosing(false);
+        setCreating(false);
+        const created = await onCreateNoteSet(name);
+        if(!created){
+            setOpen(true);
+            setCreating(true);
+            setBusy(false);
+            return;
+        }
+        setDraftName('');
         setActivatingSetId(null);
         setBusy(false);
     }
@@ -97,9 +136,42 @@ function NoteSetPopover({
                     aria-label="新建笔记集"
                     disabled={busy}
                     onPointerDown={event => event.stopPropagation()}
-                    onClick={() => closeMenu(onCreateNoteSet)}
+                    onClick={() => {
+                        if(iosTouchPlacement) setCreating(true);
+                        else closeMenu(onCreateNoteSet);
+                    }}
                 ><Plus size={17} aria-hidden="true" /></button>
             </header>
+            {iosTouchPlacement && creating && <form
+                className="libernote-note-set-create"
+                onPointerDown={event => event.stopPropagation()}
+                onSubmit={createFromTouchToolbar}
+            >
+                <input
+                    type="text"
+                    aria-label="笔记集名称"
+                    autoComplete="off"
+                    autoFocus
+                    maxLength={80}
+                    value={draftName}
+                    disabled={busy}
+                    onChange={event => setDraftName(event.target.value)}
+                />
+                <button
+                    type="submit"
+                    aria-label="创建笔记集"
+                    disabled={busy || !draftName.trim()}
+                >创建</button>
+                <button
+                    type="button"
+                    aria-label="取消新建笔记集"
+                    disabled={busy}
+                    onClick={() => {
+                        setCreating(false);
+                        setDraftName('');
+                    }}
+                >取消</button>
+            </form>}
             <div className="libernote-note-set-list">
                 {noteSets.map(noteSet => {
                     const active = noteSet.setId === activeSetId;

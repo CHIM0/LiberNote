@@ -1,6 +1,9 @@
 import React from 'react';
 import {createRoot} from 'react-dom/client';
 import FilterlessLiquidRect from '../../src/content/liquid/FilterlessLiquidRect.js';
+import SvgLiquidRect from '../../src/content/SvgLiquidRect.js';
+import SafariWebGLLiquidRect from '../../src/content/liquid/SafariWebGLLiquidRect.js';
+import {SafariLiquidProvider} from '../../src/content/liquid/context.js';
 import {
     createSafariLiquidService,
     LIQUID_STATUS_READY,
@@ -77,8 +80,52 @@ function mountFilterlessFallback(target, element, options = {}) {
     return root;
 }
 
+function mountSvgReference(target, element, options = {}) {
+    const root = createRoot(target);
+    const render = (nextElement = element, nextOptions = options) => root.render(React.createElement(
+        'svg',
+        {
+            width:'100%', height:'100%', viewBox:`0 0 ${window.innerWidth} ${window.innerHeight}`,
+            style:{position:'fixed', inset:0, overflow:'visible', pointerEvents:'none'},
+            'aria-hidden':'true',
+        },
+        React.createElement(SvgLiquidRect, {
+            element:nextElement,
+            opacity:1,
+            translate:{x:0, y:0},
+            className:'',
+            showCursorGlow:true,
+            enablePointerLiquid:true,
+            ...nextOptions,
+        }),
+    ));
+    render();
+    return {render, unmount:() => root.unmount()};
+}
+
+function mountWebGLRect(target, service, element, options = {}) {
+    const root = createRoot(target);
+    const render = (nextElement = element, nextOptions = options) => root.render(React.createElement(
+        SafariLiquidProvider,
+        {service},
+        React.createElement(SafariWebGLLiquidRect, {
+            element:nextElement,
+            sourceId:'scroll-regression',
+            priority:20,
+            opacity:1,
+            pointPosition:null,
+            enablePointerLiquid:true,
+            ...nextOptions,
+        }),
+    ));
+    render();
+    return {render, unmount:() => root.unmount()};
+}
+
 window.__libernoteSafariLiquid = {
     createWebGLLiquidHarness,
     createTerminalUnavailableHarness,
     mountFilterlessFallback,
+    mountSvgReference,
+    mountWebGLRect,
 };

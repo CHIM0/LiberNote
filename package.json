@@ -24,6 +24,7 @@
     "apple:sync:ios": "node scripts/sync-apple-resources.mjs ios",
     "apple:sync": "npm run apple:sync:macos && npm run apple:sync:ios",
     "build:apple": "npm run build:safari && npm run apple:sync",
+    "build:installables": "node scripts/build-installables.mjs",
     "test:apple": "npm run build:safari && node apple/tests/scaffold.mjs",
     "dev": "webpack serve --no-open --config ./config/webpack.dev.js"
   },

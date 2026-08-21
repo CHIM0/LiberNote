@@ -1,10 +1,12 @@
-import React, {useEffect, useLayoutEffect, useMemo} from 'react';
+import React, {useEffect, useLayoutEffect, useMemo, useRef} from 'react';
 import FilterlessLiquidRect from './FilterlessLiquidRect.js';
 import {
     useSafariLiquidGeometry,
     useSafariLiquidService,
     useSafariLiquidStatus,
 } from './context.js';
+
+const PRESELECTION_FADE_DURATION_MS = 150;
 
 function finite(value, fallback = 0) {
     return Number.isFinite(Number(value)) ? Number(value) : fallback;
@@ -62,12 +64,23 @@ export default function SafariWebGLLiquidRect({
 }) {
     const service = useSafariLiquidService();
     const status = useSafariLiquidStatus(service);
-    // Geometry invalidation is coalesced by the shared service. This rerenders
-    // stationary selections after scroll/viewport changes without coupling the
-    // renderer to pointer-event frequency.
+    // Resize/visual-viewport changes still invalidate geometry. Layout scroll
+    // is handled separately below because, like the SVG selector, it ends the
+    // current preselection instead of making the highlight follow the page.
     useSafariLiquidGeometry(service);
+    const scrollHiddenRef = useRef(false);
+    const lastInteractiveInputRef = useRef(null);
+    const pointX = pointPosition?.x;
+    const pointY = pointPosition?.y;
+    const lastInteractiveInput = lastInteractiveInputRef.current;
+    if(lastInteractiveInput?.element !== element
+        || lastInteractiveInput?.pointX !== pointX
+        || lastInteractiveInput?.pointY !== pointY){
+        scrollHiddenRef.current = false;
+        lastInteractiveInputRef.current = {element, pointX, pointY};
+    }
     // Pointer updates already drive this component's render cadence. Re-read
-    // the viewport rect on each render so scroll/layout changes are reflected
+    // the viewport rect on each render so resize/layout changes are reflected
     // in the submitted frame even when the selected node is unchanged.
     const shape = shapeFor(element);
     const dark = useMemo(
@@ -87,7 +100,6 @@ export default function SafariWebGLLiquidRect({
     // `translate` remains intentionally local to the legacy SVG path. The
     // WebGL renderer receives viewport geometry and pointer state only.
     void translate;
-    void showCursorGlow;
 
     useLayoutEffect(() => {
         if(!service) return undefined;
@@ -95,25 +107,37 @@ export default function SafariWebGLLiquidRect({
             service.remove(sourceId);
             return undefined;
         }
+        if(scrollHiddenRef.current) return undefined;
         service.update(sourceId, {
             shape,
             pointPosition,
             opacity,
             surfaceColor,
             glowColor,
+            darkMode:dark,
             visualFade,
             enablePointerLiquid,
+            showCursorGlow,
             className,
+            fadeDurationMs:PRESELECTION_FADE_DURATION_MS,
         }, priority);
         return undefined;
     }, [
         service, sourceId, priority, shape, pointPosition, opacity,
-        surfaceColor, glowColor, visualFade, enablePointerLiquid, className,
+        surfaceColor, glowColor, dark, visualFade, enablePointerLiquid, showCursorGlow, className,
     ]);
 
     useEffect(() => {
         if(!service) return undefined;
         return () => service.remove(sourceId);
+    }, [service, sourceId]);
+
+    useEffect(() => {
+        if(!service?.subscribeToScroll) return undefined;
+        return service.subscribeToScroll(() => {
+            scrollHiddenRef.current = true;
+            service.fadeOut(sourceId, PRESELECTION_FADE_DURATION_MS);
+        });
     }, [service, sourceId]);
 
     if(status !== 'ready'){

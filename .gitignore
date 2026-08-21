@@ -11,3 +11,5 @@ test-results/
 agent_docs/
 .codex_workflow_hidden_resources/
 AGENTS.md
+**/*.xcodeproj/xcuserdata/
+**/*.xcworkspace/xcuserdata/

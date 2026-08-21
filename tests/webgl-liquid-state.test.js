@@ -6,6 +6,12 @@ import {
     isCarryEligible,
     liquidSnapshot,
     morphDuration,
+    applyCarryAdhesion,
+    buildLiquidOutline,
+    interpolateLiquidOutlines,
+    midOutlineBetween,
+    outlineBounds,
+    roundedRectOutlinePoints,
     visualBounds,
 } from '../src/content/liquid/index.js';
 
@@ -53,6 +59,41 @@ describe('WebGL liquid render state', () => {
         expect(interpolateMorph(from, to, 1)).toEqual(to);
         expect(morphDuration(from, to)).toBe(520);
         expect(morphDuration(from, to, 20)).toBe(150);
+    });
+
+    it('uses the SVG renderer semantic outline and quadratic morph exactly', () => {
+        const fromShape = {left:10, top:20, width:200, height:80};
+        const toShape = {left:300, top:180, width:120, height:48};
+        const from = buildLiquidOutline(
+            roundedRectOutlinePoints(fromShape, 10),
+            {x:210, y:60}, 6, 14,
+        );
+        const mid = midOutlineBetween(outlineBounds(from), toShape);
+        const to = buildLiquidOutline(
+            roundedRectOutlinePoints(toShape, 10),
+            {x:420, y:204}, 0, 14,
+        );
+
+        expect(from).toHaveLength(176);
+        expect(mid).toHaveLength(176);
+        expect(interpolateLiquidOutlines(from, mid, to, 0)).toEqual(from);
+        const halfway = interpolateLiquidOutlines(from, mid, to, 0.5);
+        expect(halfway[0].x).toBeCloseTo(
+            (from[0].x + 2 * mid[0].x + to[0].x) / 4,
+            1,
+        );
+        expect(interpolateLiquidOutlines(from, mid, to, 1)).toEqual(to);
+    });
+
+    it('matches the SVG carried-droplet adhesion displacement', () => {
+        const shape = {left:0, top:0, width:100, height:40};
+        const outline = buildLiquidOutline(
+            roundedRectOutlinePoints(shape, 8),
+            {x:100, y:20}, 0, 12,
+        );
+        const result = applyCarryAdhesion(outline, {x:118, y:20}, 10);
+        expect(result.outline).toEqual(outline);
+        expect(result.reached).toBe(false);
     });
 
     it('includes the shape, droplet, carry, and glow bleed in dirty bounds', () => {

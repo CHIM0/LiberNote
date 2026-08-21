@@ -49,18 +49,16 @@ function interpolateShape(a, b, t) {
 export function cappedMidShape(from, to) {
     const raw = interpolateShape(from, to, 0.5);
     const scale = Math.min(1, MAX_MID_SIDE / Math.max(raw.width, raw.height));
-    const width = raw.width * scale;
-    const height = raw.height * scale;
     return {
-        left:raw.left + (raw.width - width) / 2,
-        top:raw.top + (raw.height - height) / 2,
-        width,
-        height,
+        left:raw.left,
+        top:raw.top,
+        width:raw.width * scale,
+        height:raw.height * scale,
     };
 }
 
-// A cubic old -> capped pill -> new path. Splitting at the pill makes large
-// transitions visibly gather before they spread into the destination.
+// Kept for external state tests; the WebGL renderer itself morphs the same
+// 176 semantic outline vertices as SvgLiquidRect.
 export function interpolateMorph(from, to, progress) {
     const t = clamp(progress, 0, 1);
     const mid = cappedMidShape(from, to);

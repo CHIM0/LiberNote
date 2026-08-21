@@ -63,6 +63,16 @@ npm run build:safari:ios     # .output/safari/ios
 npm run build:safari         # 依次生成以上两个目录
 ```
 
+需要一次生成当前账号能力范围内的可安装开发产物时，运行：
+
+```bash
+npm run build:installables
+```
+
+产物统一位于 `.output/installables/`：Chrome 可加载目录与 ZIP、macOS 未签名 Debug App 与 ZIP、iOS Simulator Debug App 与 ZIP，以及 Personal Team 开发签名的 iOS 真机 IPA。命令会根据主 App 与 Safari 扩展现有的 Provisioning Profiles 自动识别 Apple Development Team，无需传参；真机 IPA 需要设备开启开发者模式，Provisioning Profile 通常七天过期。
+
+每次构建还会生成 `.output/installables/artifacts.json`，记录各产物用途和 SHA-256。macOS 未签名版本仍需在 Safari 中允许未签名扩展。
+
 ### 安装到浏览器
 
 1. 打开 `chrome://extensions`（Edge 为 `edge://extensions`）；

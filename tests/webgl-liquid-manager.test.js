@@ -1,7 +1,11 @@
 import {describe, expect, it, vi} from 'vitest';
 import {
+    BLUR_FRAGMENT_SHADER_SOURCE,
     createWebGLLiquidRenderer,
+    EDGE_FRAGMENT_SHADER_SOURCE,
     FRAGMENT_SHADER_SOURCE,
+    HALO_FRAGMENT_SHADER_SOURCE,
+    MASK_FRAGMENT_SHADER_SOURCE,
     VERTEX_SHADER_SOURCE,
 } from '../src/content/liquid/index.js';
 
@@ -24,17 +28,29 @@ function mockGl({compile = true, link = true} = {}) {
         VERTEX_SHADER:0x8b31, FRAGMENT_SHADER:0x8b30, COMPILE_STATUS:0x8b81,
         LINK_STATUS:0x8b82, BLEND:0x0be2, SCISSOR_TEST:0x0c11,
         ONE:1, ONE_MINUS_SRC_ALPHA:0x0303, COLOR_BUFFER_BIT:0x4000,
-        TRIANGLES:4,
+        TRIANGLES:4, ARRAY_BUFFER:0x8892, FLOAT:0x1406, DYNAMIC_DRAW:0x88e8,
+        TEXTURE_2D:0x0de1, TEXTURE_MIN_FILTER:0x2801, TEXTURE_MAG_FILTER:0x2800,
+        TEXTURE_WRAP_S:0x2802, TEXTURE_WRAP_T:0x2803, LINEAR:0x2601,
+        CLAMP_TO_EDGE:0x812f, RGBA:0x1908, UNSIGNED_BYTE:0x1401,
+        FRAMEBUFFER:0x8d40, COLOR_ATTACHMENT0:0x8ce0, FRAMEBUFFER_COMPLETE:0x8cd5,
+        TEXTURE0:0x84c0,
         createShader:vi.fn(type => ({type})), shaderSource:vi.fn(), compileShader:vi.fn(),
         getShaderParameter:vi.fn(() => compile), getShaderInfoLog:vi.fn(() => 'compile failed'),
         deleteShader:vi.fn(), createProgram:vi.fn(() => ({})), attachShader:vi.fn(),
         linkProgram:vi.fn(), getProgramParameter:vi.fn(() => link),
         getProgramInfoLog:vi.fn(() => 'link failed'), deleteProgram:vi.fn(),
         getUniformLocation:vi.fn((_program, name) => name), createVertexArray:vi.fn(() => ({})),
-        deleteVertexArray:vi.fn(), useProgram:vi.fn(), bindVertexArray:vi.fn(), enable:vi.fn(),
-        blendFunc:vi.fn(), clearColor:vi.fn(), viewport:vi.fn(), scissor:vi.fn(), clear:vi.fn(),
-        uniform2f:vi.fn(), uniform1f:vi.fn(), uniform4f:vi.fn(), uniform4fv:vi.fn(),
-        drawArrays:vi.fn(),
+        deleteVertexArray:vi.fn(), createBuffer:vi.fn(() => ({})), deleteBuffer:vi.fn(),
+        bindBuffer:vi.fn(), bufferData:vi.fn(), enableVertexAttribArray:vi.fn(),
+        vertexAttribPointer:vi.fn(), useProgram:vi.fn(), bindVertexArray:vi.fn(), enable:vi.fn(),
+        disable:vi.fn(), blendFunc:vi.fn(), clearColor:vi.fn(), viewport:vi.fn(),
+        scissor:vi.fn(), clear:vi.fn(), uniform2f:vi.fn(), uniform1f:vi.fn(),
+        uniform1i:vi.fn(), uniform3f:vi.fn(), uniform4f:vi.fn(), uniform4fv:vi.fn(),
+        createTexture:vi.fn(() => ({})), deleteTexture:vi.fn(), bindTexture:vi.fn(),
+        texParameteri:vi.fn(), texImage2D:vi.fn(), activeTexture:vi.fn(),
+        createFramebuffer:vi.fn(() => ({})), deleteFramebuffer:vi.fn(),
+        bindFramebuffer:vi.fn(), framebufferTexture2D:vi.fn(),
+        checkFramebufferStatus:vi.fn(() => 0x8cd5), drawArrays:vi.fn(),
     };
     return gl;
 }
@@ -84,17 +100,21 @@ const frame = (left, pointPosition = {x:left + 20, y:20}) => ({
 });
 
 describe('WebGL liquid manager', () => {
-    it('contains one-pass GLSL ES 3 SDF primitives and compiles synchronously', () => {
+    it('compiles the SVG-equivalent multi-pass filter graph synchronously', () => {
         const h = harness();
         const manager = createWebGLLiquidRenderer(h.canvas, {windowRef:h.windowRef});
 
         expect(manager.getStatus()).toBe('ready');
         expect(h.canvas.getContext).toHaveBeenCalledWith('webgl2', expect.objectContaining({antialias:false}));
         expect(VERTEX_SHADER_SOURCE).toContain('#version 300 es');
-        expect(FRAGMENT_SHADER_SOURCE).toMatch(/sdRoundedBox/);
-        expect(FRAGMENT_SHADER_SOURCE).toMatch(/sdTaperedCapsule/);
-        expect(FRAGMENT_SHADER_SOURCE).toMatch(/sdEllipseApprox/);
-        expect(h.gl.compileShader).toHaveBeenCalledTimes(2);
+        expect(MASK_FRAGMENT_SHADER_SOURCE).toMatch(/SourceGraphic|vAlpha/);
+        expect(BLUR_FRAGMENT_SHADER_SOURCE).toMatch(/uSigma/);
+        expect(EDGE_FRAGMENT_SHADER_SOURCE).toMatch(/erodedGoo/);
+        expect(HALO_FRAGMENT_SHADER_SOURCE).toMatch(/0\.34/);
+        expect(FRAGMENT_SHADER_SOURCE).toMatch(/uBlurredSource/);
+        expect(FRAGMENT_SHADER_SOURCE).toMatch(/uEdgeGlow/);
+        expect(h.gl.compileShader).toHaveBeenCalledTimes(10);
+        expect(h.gl.createTexture).toHaveBeenCalledTimes(5);
     });
 
     it('caps DPR at two, configures premultiplied blending, and resizes from viewport events', () => {
@@ -102,7 +122,7 @@ describe('WebGL liquid manager', () => {
         const manager = createWebGLLiquidRenderer(h.canvas, {windowRef:h.windowRef});
 
         expect(h.canvas).toMatchObject({width:1000, height:600});
-        expect(h.gl.blendFunc).toHaveBeenCalledWith(h.gl.ONE, h.gl.ONE_MINUS_SRC_ALPHA);
+        expect(h.gl.texImage2D).toHaveBeenCalledTimes(5);
         h.windowRef.innerWidth = 320;
         h.windowRef.innerHeight = 240;
         h.windowRef.emit('resize');
@@ -119,23 +139,85 @@ describe('WebGL liquid manager', () => {
         manager.update('high', frame(200), 4);
         h.flush(100);
 
-        const rectCall = h.gl.uniform4f.mock.calls.find(call => call[0] === 'uRect');
-        expect(rectCall.slice(1)).toEqual([200, 0, 80, 40]);
-        expect(h.gl.drawArrays).toHaveBeenCalledTimes(1);
+        const renderedXs = h.gl.bufferData.mock.calls.at(-1)[1]
+            .filter((_value, index) => index % 3 === 0);
+        expect(Math.min(...renderedXs)).toBeGreaterThan(190);
+        expect(Math.max(...renderedXs)).toBeGreaterThan(275);
+        expect(h.gl.drawArrays.mock.calls.length).toBeGreaterThanOrEqual(10);
         expect(h.frames).toHaveLength(0);
 
         manager.update('peer', frame(400), 4);
         h.flush(105);
-        expect(h.gl.uniform4f.mock.calls.filter(call => call[0] === 'uRect').at(-1).slice(1)).toEqual([400, 0, 80, 40]);
+        let latestXs = h.gl.bufferData.mock.calls.at(-1)[1].filter((_value, index) => index % 3 === 0);
+        expect(Math.min(...latestXs)).toBeGreaterThan(390);
         manager.remove('peer');
         h.flush(108);
 
         manager.update('recent-low', frame(300), 1);
         h.flush(110);
-        expect(h.gl.uniform4f.mock.calls.filter(call => call[0] === 'uRect').at(-1).slice(1)).toEqual([200, 0, 80, 40]);
+        latestXs = h.gl.bufferData.mock.calls.at(-1)[1].filter((_value, index) => index % 3 === 0);
+        expect(Math.min(...latestXs)).toBeGreaterThan(190);
         manager.remove('high');
         h.flush(120);
-        expect(h.gl.uniform4f.mock.calls.filter(call => call[0] === 'uRect').at(-1).slice(1)).toEqual([300, 0, 80, 40]);
+        latestXs = h.gl.bufferData.mock.calls.at(-1)[1].filter((_value, index) => index % 3 === 0);
+        expect(Math.min(...latestXs)).toBeGreaterThan(290);
+    });
+
+    it('clears the previously rendered selection when its active source is removed', () => {
+        const h = harness();
+        const manager = createWebGLLiquidRenderer(h.canvas, {windowRef:h.windowRef});
+        manager.update('element', frame(40), 20);
+        h.flush(100);
+        const clearCountAfterPaint = h.gl.clear.mock.calls.length;
+
+        manager.remove('element');
+        expect(h.frames).toHaveLength(1);
+        h.flush(116);
+
+        expect(h.gl.bindFramebuffer).toHaveBeenLastCalledWith(h.gl.FRAMEBUFFER, null);
+        expect(h.gl.disable).toHaveBeenLastCalledWith(h.gl.SCISSOR_TEST);
+        expect(h.gl.clear.mock.calls.length).toBe(clearCountAfterPaint + 1);
+        expect(h.frames).toHaveLength(0);
+    });
+
+    it('fades a source in, fades it out once, and clears it after the transition', () => {
+        const h = harness({now:100});
+        const manager = createWebGLLiquidRenderer(h.canvas, {windowRef:h.windowRef});
+        const fadingFrame = {...frame(40), fadeDurationMs:150};
+        const latestOpacity = () => h.gl.uniform4f.mock.calls
+            .filter(call => call[0] === 'uStyle').at(-1)[4];
+
+        manager.update('element', fadingFrame, 20);
+        h.flush(100);
+        expect(latestOpacity()).toBe(0);
+        h.flush(175);
+        expect(latestOpacity()).toBeGreaterThan(0);
+        expect(latestOpacity()).toBeLessThan(1);
+        h.flush(250);
+        expect(latestOpacity()).toBe(1);
+        expect(h.frames).toHaveLength(0);
+
+        h.windowRef.performance.now.mockReturnValue(250);
+        manager.fadeOut('element', 150);
+        manager.fadeOut('element', 150);
+        h.flush(250);
+        expect(latestOpacity()).toBe(1);
+        h.flush(325);
+        expect(latestOpacity()).toBeGreaterThan(0);
+        expect(latestOpacity()).toBeLessThan(1);
+        h.flush(400);
+        expect(latestOpacity()).toBe(0);
+        h.flush(416);
+        expect(h.gl.bindFramebuffer).toHaveBeenLastCalledWith(h.gl.FRAMEBUFFER, null);
+        expect(h.frames).toHaveLength(0);
+
+        h.windowRef.performance.now.mockReturnValue(500);
+        manager.update('element', fadingFrame, 20);
+        h.flush(500);
+        expect(latestOpacity()).toBe(0);
+        h.flush(575);
+        expect(latestOpacity()).toBeGreaterThan(0);
+        expect(latestOpacity()).toBeLessThan(1);
     });
 
     it('scissors the union of previous and current glow bounds', () => {
@@ -152,8 +234,7 @@ describe('WebGL liquid manager', () => {
         expect(width).toBeLessThan(h.canvas.width);
         expect(y).toBeGreaterThanOrEqual(0);
         expect(height).toBeLessThan(h.canvas.height);
-        const radiusCall = h.gl.uniform1f.mock.calls.filter(call => call[0] === 'uCornerRadius').at(-1);
-        expect(radiusCall[1]).toBe(20);
+        expect(h.gl.bufferData).toHaveBeenCalled();
     });
 
     it('never carries a connected nonzero-radius droplet or a static Range state', () => {
@@ -211,7 +292,7 @@ describe('WebGL liquid manager', () => {
 
         const carry = h.gl.uniform4f.mock.calls.filter(call => call[0] === 'uCarry').at(-1);
         expect(carry.slice(1, 4)).toEqual([120, 20, expect.any(Number)]);
-        expect(carry[4]).toBeCloseTo(1 - 30 / 140, 5);
+        expect(carry[4]).toBe(1);
     });
 
     it('reports loss, prevents default, rebuilds on restore, and tears down idempotently', () => {

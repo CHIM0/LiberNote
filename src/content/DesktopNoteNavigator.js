@@ -33,6 +33,7 @@ import {MARK_COLORS} from './touch';
 const PREVIEW_DELAY = 260;
 const PREVIEW_CLOSE_DELAY = 180;
 const PREVIEW_EXIT_DURATION = 160;
+const IOS_SCROLL_LAYOUT_INTERVAL = 80;
 const PREVIEW_DRAG_THRESHOLD = 4;
 const PREVIEW_SNAP_DISTANCE = 64;
 const PREVIEW_SNAP_DURATION = 190;
@@ -96,6 +97,8 @@ function DesktopNoteNavigator({
     onDeleteNote = () => {},
     onChangeNoteColor = () => {},
 }) {
+    const iosSafari = document.getElementById('libernote-interact-layer')
+        ?.getAttribute('data-libernote-platform') === 'safari-ios';
     const [layoutVersion, setLayoutVersion] = useState(0);
     const [previews, setPreviewState] = useState([]);
     const [highlightNoteId, setHighlightNoteId] = useState(null);
@@ -125,6 +128,7 @@ function DesktopNoteNavigator({
     const previewsRef = useRef([]);
     const previewAppearanceSequence = useRef(0);
     const previewNodes = useRef(new Map());
+    const previewSizeCache = useRef(new Map());
     const previewDrag = useRef(null);
     const previewVisibilityGrace = useRef(new Map());
     const previewVisibilityTimer = useRef(null);
@@ -643,6 +647,7 @@ function DesktopNoteNavigator({
 
     useEffect(() => {
         let frame = null;
+        let iosScrollTimer = null;
         const update = () => {
             if(frame !== null) return;
             frame = window.requestAnimationFrame(() => {
@@ -650,19 +655,42 @@ function DesktopNoteNavigator({
                 setLayoutVersion(version => version + 1);
             });
         };
+        const updateAfterIOSScroll = () => {
+            if(iosScrollTimer !== null) return;
+            iosScrollTimer = window.setTimeout(() => {
+                iosScrollTimer = null;
+                update();
+            }, IOS_SCROLL_LAYOUT_INTERVAL);
+        };
+        const onScroll = event => {
+            const documentScroll = event.target === document
+                || event.target === window
+                || event.target === document.documentElement
+                || event.target === document.body;
+            if(iosSafari && documentScroll) updateAfterIOSScroll();
+            else update();
+        };
+        const onResize = () => {
+            previewSizeCache.current.clear();
+            update();
+        };
         const resizeObserver = globalThis.ResizeObserver
-            ? new globalThis.ResizeObserver(update)
+            ? new globalThis.ResizeObserver(onResize)
             : null;
         resizeObserver?.observe(document.documentElement);
-        window.addEventListener('scroll', update, true);
-        const unsubscribeViewport = subscribeToViewport(window, update);
+        window.addEventListener('scroll', onScroll, true);
+        const unsubscribeViewport = subscribeToViewport(
+            window,
+            iosSafari ? updateAfterIOSScroll : update,
+        );
         return () => {
             resizeObserver?.disconnect();
-            window.removeEventListener('scroll', update, true);
+            window.removeEventListener('scroll', onScroll, true);
             unsubscribeViewport();
             if(frame !== null) window.cancelAnimationFrame(frame);
+            if(iosScrollTimer !== null) window.clearTimeout(iosScrollTimer);
         };
-    }, []);
+    }, [iosSafari]);
 
     useEffect(() => {
         if(!proximityEnabled) return undefined;
@@ -784,10 +812,23 @@ function DesktopNoteNavigator({
         .sort((left, right) => left.note.progress - right.note.progress)
         .forEach(({preview, note}) => {
             const node = previewNodes.current.get(note.noteid);
-            const width = node?.offsetWidth ?? Math.min(340, viewportBounds.width - (touchMode ? 96 : 118));
-            const height = node?.offsetHeight ?? (preview.editing ? 430 : 220);
+            const sizeSignature = `${preview.appearanceId}:${preview.editing}:${expanded}:${touchMode}`;
+            const cachedSize = previewSizeCache.current.get(note.noteid);
+            const width = cachedSize?.signature === sizeSignature
+                ? cachedSize.width
+                : node?.offsetWidth ?? Math.min(340, viewportBounds.width - (touchMode ? 96 : 118));
+            const height = cachedSize?.signature === sizeSignature
+                ? cachedSize.height
+                : node?.offsetHeight ?? (preview.editing ? 430 : 220);
+            if(node && cachedSize?.signature !== sizeSignature){
+                previewSizeCache.current.set(note.noteid, {signature:sizeSignature, width, height});
+            }
             const placement = adaptivePreviewPlacement(note, width, height, occupiedPreviewRects);
-            previewLayouts.set(note.noteid, {left:placement.left, right:'auto', top:placement.top});
+            previewLayouts.set(note.noteid, {
+                left:placement.left + (iosSafari ? window.scrollX : 0),
+                right:'auto',
+                top:placement.top + (iosSafari ? window.scrollY : 0),
+            });
             occupiedPreviewRects.push({
                 left:placement.left,
                 top:placement.top,
@@ -819,7 +860,10 @@ function DesktopNoteNavigator({
         if(!rect) return [];
         return [{
             note,
-            position:{
+            position:iosSafari ? {
+                left:rect.left + window.scrollX - 22,
+                top:rect.bottom + window.scrollY - 22,
+            } : {
                 left:Math.max(viewportBounds.left + 8, Math.min(viewportBounds.right - 48, rect.left - 22)),
                 top:Math.max(viewportBounds.top + 8, Math.min(viewportBounds.bottom - 48, rect.bottom - 22)),
             },
@@ -1043,8 +1087,8 @@ function DesktopNoteNavigator({
             data-preview-snapping={preview.snapping ? 'true' : 'false'}
             data-preview-editing={preview.editing ? 'true' : 'false'}
             style={{...previewLayouts.get(note.noteid), '--libernote-note-color':noteColor(note)}}
-            onMouseEnter={clearCloseTimer}
-            onMouseLeave={() => {
+            onMouseEnter={iosSafari ? undefined : clearCloseTimer}
+            onMouseLeave={iosSafari ? undefined : () => {
                 if(!preview.snapping) closePreview(false, note.noteid);
             }}
         >
@@ -1064,21 +1108,21 @@ function DesktopNoteNavigator({
                     title="编辑笔记"
                     onClick={() => startInlineEdit(note)}
                 ><PencilSimple size={15} /></button>}
-                <button
+                {(!touchMode || !preview.editing) && <button
                     type="button"
                     className="libernote-desktop-note-preview-locate"
                     aria-label="定位到笔记元素"
                     title="定位到笔记元素"
                     onClick={() => locateNote(note)}
-                ><Crosshair size={15} /></button>
-                <button
+                ><Crosshair size={15} /></button>}
+                {(!touchMode || !preview.editing) && <button
                     type="button"
                     className="libernote-desktop-note-preview-pin"
                     aria-label={preview.pinned ? '取消固定笔记预览' : '固定笔记预览'}
                     aria-pressed={preview.pinned}
                     title={preview.pinned ? '取消固定' : '固定预览'}
                     onClick={() => togglePreviewPin(note.noteid)}
-                ><PushPin size={15} weight={preview.pinned ? 'fill' : 'regular'} /></button>
+                ><PushPin size={15} weight={preview.pinned ? 'fill' : 'regular'} /></button>}
                 <button type="button" aria-label="关闭笔记预览" onClick={() => closePreview(true, note.noteid)}><X size={16} /></button>
             </header>
             {touchMode && preview.editing

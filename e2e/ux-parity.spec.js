@@ -430,6 +430,128 @@ test('creates and switches site-scoped note sets from the page toolbar', async (
   await page.close();
 });
 
+test('creates and switches site-scoped note sets from the iOS touch toolbar', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.clear(resolve)));
+  const page = await context.newPage();
+  await page.setViewportSize({width:390, height:844});
+  const devtools = await context.newCDPSession(page);
+  await devtools.send('Emulation.setTouchEmulationEnabled', {enabled:true, maxTouchPoints:5});
+  await page.goto(baseUrl);
+
+  const interactLayer = page.locator('#libernote-interact-layer');
+  await interactLayer.evaluate(element => {
+    element.setAttribute('data-libernote-platform', 'safari-ios');
+  });
+  let trigger = interactLayer.getByRole('button', {name:'笔记集：默认'});
+  await expect(trigger).toBeVisible();
+  await trigger.click();
+  let menu = interactLayer.getByRole('menu', {name:'笔记集'});
+  await expect(menu).toBeVisible();
+
+  const nativeDialogs = [];
+  page.on('dialog', dialog => {
+    nativeDialogs.push(dialog.type());
+    void dialog.dismiss();
+  });
+  await menu.getByRole('menuitem', {name:'新建笔记集'}).click();
+  await expect(menu.getByRole('textbox', {name:'笔记集名称'})).toBeVisible();
+  expect(nativeDialogs).toEqual([]);
+  await menu.getByRole('textbox', {name:'笔记集名称'}).fill('iOS 新笔记集');
+  await menu.getByRole('button', {name:'创建笔记集'}).click();
+  trigger = interactLayer.getByRole('button', {name:'笔记集：iOS 新笔记集'});
+  await expect(trigger).toBeVisible();
+  await expect.poll(async () => serviceWorker.evaluate(() => new Promise(resolve => (
+    chrome.storage.local.get('ln:active-set:127.0.0.1', result => (
+      resolve(result['ln:active-set:127.0.0.1'])
+    ))
+  )))).not.toBe('default');
+
+  await trigger.click();
+  menu = interactLayer.getByRole('menu', {name:'笔记集'});
+  await menu.getByRole('menuitemradio', {name:'默认'}).click();
+  await expect.poll(async () => serviceWorker.evaluate(() => new Promise(resolve => (
+    chrome.storage.local.get('ln:active-set:127.0.0.1', result => (
+      resolve(result['ln:active-set:127.0.0.1'])
+    ))
+  )))).toBe('default');
+  await expect(menu).toHaveCount(0);
+});
+
+test('reloads the rendered iOS page-note session when switching note sets', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  const origin = new URL(baseUrl).origin;
+  const siteKey = '127.0.0.1';
+  const secondarySetId = 'ios-secondary';
+  const defaultNote = {
+    type:'element', noteid:'ios-default-note', noteId:'ios-default-note', hostname:siteKey,
+    siteKey, setId:'default', pathname:'/', url:`${origin}/`,
+    anchor:storedElementAnchor({origin, testId:'resizing-card', text:'Late layout card', cssPath:'[data-testid="resizing-card"]'}),
+    style:'blue', comment:'<p>默认笔记集</p>', title:'', tags:[], favorite:false,
+  };
+  const secondaryNote = {
+    type:'element', noteid:'ios-secondary-note', noteId:'ios-secondary-note', hostname:siteKey,
+    siteKey, setId:secondarySetId, pathname:'/', url:`${origin}/`,
+    anchor:storedElementAnchor({origin, testId:'interactive-card', text:'Show saved details', cssPath:'[data-testid="interactive-card"]'}),
+    style:'green', comment:'<p>第二笔记集</p>', title:'', tags:[], favorite:false,
+  };
+  await serviceWorker.evaluate(async ({defaultNoteToStore, secondaryNoteToStore, secondaryId}) => {
+    await new Promise(resolve => chrome.storage.local.clear(resolve));
+    const timestamp = '2026-08-21T00:00:00.000Z';
+    await new Promise(resolve => chrome.storage.local.set({
+      'ln:schema-version':2,
+      'ln:sites':['127.0.0.1'],
+      'ln:set-index:127.0.0.1':['default', secondaryId],
+      'ln:set:127.0.0.1:default':{
+        setId:'default', siteKey:'127.0.0.1', name:'默认', isDefault:true,
+        pathnames:['/'], createdAt:timestamp, updatedAt:timestamp,
+      },
+      [`ln:set:127.0.0.1:${secondaryId}`]:{
+        setId:secondaryId, siteKey:'127.0.0.1', name:'iOS 第二集', isDefault:false,
+        pathnames:['/'], createdAt:timestamp, updatedAt:timestamp,
+      },
+      'ln:active-set:127.0.0.1':'default',
+      'ln:page-index:127.0.0.1:default:%2F':{noteIds:[defaultNoteToStore.noteid]},
+      [`ln:page-index:127.0.0.1:${secondaryId}:%2F`]:{noteIds:[secondaryNoteToStore.noteid]},
+      'ln:note:127.0.0.1:default:ios-default-note':defaultNoteToStore,
+      [`ln:note:127.0.0.1:${secondaryId}:ios-secondary-note`]:secondaryNoteToStore,
+    }, resolve));
+  }, {defaultNoteToStore:defaultNote, secondaryNoteToStore:secondaryNote, secondaryId:secondarySetId});
+
+  const page = await context.newPage();
+  await page.setViewportSize({width:390, height:844});
+  const devtools = await context.newCDPSession(page);
+  await devtools.send('Emulation.setTouchEmulationEnabled', {enabled:true, maxTouchPoints:5});
+  await page.goto(baseUrl);
+  const interactLayer = page.locator('#libernote-interact-layer');
+  await interactLayer.evaluate(element => element.setAttribute('data-libernote-platform', 'safari-ios'));
+  await expect(interactLayer.locator('[data-noteid="ios-default-note"]')).toBeVisible();
+
+  await interactLayer.getByRole('button', {name:'笔记集：默认'}).click();
+  await interactLayer.getByRole('menu', {name:'笔记集'})
+    .getByRole('menuitemradio', {name:'iOS 第二集'}).click();
+  await expect.poll(async () => serviceWorker.evaluate(() => new Promise(resolve => (
+    chrome.storage.local.get('ln:active-set:127.0.0.1', result => (
+      resolve(result['ln:active-set:127.0.0.1'])
+    ))
+  )))).toBe(secondarySetId);
+  await expect(interactLayer.getByRole('button', {name:'笔记集：iOS 第二集'})).toBeVisible();
+  await expect(interactLayer.locator('[data-noteid="ios-secondary-note"]')).toBeVisible();
+  await expect(interactLayer.locator('[data-noteid="ios-default-note"]')).toHaveCount(0);
+
+  await interactLayer.getByRole('button', {name:'笔记集：iOS 第二集'}).click();
+  await interactLayer.getByRole('menu', {name:'笔记集'})
+    .getByRole('menuitemradio', {name:'默认'}).click();
+  await expect.poll(async () => serviceWorker.evaluate(() => new Promise(resolve => (
+    chrome.storage.local.get('ln:active-set:127.0.0.1', result => (
+      resolve(result['ln:active-set:127.0.0.1'])
+    ))
+  )))).toBe('default');
+  await expect(interactLayer.getByRole('button', {name:'笔记集：默认'})).toBeVisible();
+  await expect(interactLayer.locator('[data-noteid="ios-default-note"]')).toBeVisible();
+  await expect(interactLayer.locator('[data-noteid="ios-secondary-note"]')).toHaveCount(0);
+});
+
 test('uses the mature SVG gooey metaball model for liquid preselection', async () => {
   const page = await context.newPage();
   await page.goto(baseUrl);
@@ -1921,8 +2043,8 @@ test('uses one dark liquid hover treatment across desktop toolbar controls', asy
   expect(railHover.buttonBackground).toBe('rgba(0, 0, 0, 0)');
   expect(railHover.buttonRadius).toBe('14px');
   expect(railHover.buttonShadow).toBe('none');
-  expect(railHover.handleBackground).toContain('linear-gradient');
-  expect(railHover.handleRadius).toBe('999px');
+  expect(railHover.handleBackground).toBe('none');
+  expect(railHover.handleRadius).toBe('0px');
   expect(railHover.handleTransform).not.toBe('none');
 });
 
@@ -1938,7 +2060,7 @@ test('keeps the static rail trigger fixed during pointer movement', async () => 
     liquidSurface.locator('.libernote-toolbar-liquid-fill').getAttribute('d'),
     railButton.boundingBox(),
   ]);
-  expect(surfacePath).toContain('H 116 C 123 24 126 18 133 18 H 155 C 162 18 165 24 172 24');
+  expect(surfacePath).toContain('H 116 C 123 24 127 20 133 17 C 137 14 140 13 144 13 C 148 13 151 14 156 17 C 161 20 165 24 172 24');
   await expect(liquidSurface).toHaveAttribute('data-rail-trigger-model', 'toolbar-edge-liquid-tab');
   await expect(railButton.locator('svg')).toHaveAttribute('width', '12');
   await page.mouse.move(toolbarBox.x + 118, toolbarBox.y + 2);
@@ -1983,9 +2105,9 @@ test('keeps the static rail trigger fixed during pointer movement', async () => 
   expect(hoverButtonStyle.magneticState).toBeNull();
   expect(hoverButtonStyle.handleWidth).toBe('32px');
   expect(hoverButtonStyle.handleHeight).toBe('16px');
-  expect(hoverButtonStyle.handleRadius).toBe('999px');
+  expect(hoverButtonStyle.handleRadius).toBe('0px');
   expect(hoverButtonStyle.handleTransform).not.toBe('none');
-  expect(hoverButtonStyle.handleBackground).toContain('linear-gradient');
+  expect(hoverButtonStyle.handleBackground).toBe('none');
   await expect(railButton.locator('svg')).toHaveCSS('animation-name', 'libernote-rail-icon-bounce-up');
   if(process.env.LIBERNOTE_RAIL_HOVER_CAPTURE){
     await page.screenshot({path:process.env.LIBERNOTE_RAIL_HOVER_CAPTURE});
@@ -2282,6 +2404,9 @@ test('creates and focuses a colored element note by dragging the touch palette',
   await page.goto(baseUrl);
 
   const interactLayer = page.locator('#libernote-interact-layer');
+  await interactLayer.evaluate(element => {
+    element.setAttribute('data-libernote-platform', 'safari-ios');
+  });
   const palette = interactLayer.locator('[data-testid="libernote-touch-palette"]');
   await expect(palette).toBeVisible();
   await expect(palette.locator('.libernote-touch-color')).toHaveCount(4);
@@ -2321,7 +2446,23 @@ test('creates and focuses a colored element note by dragging the touch palette',
   await expect(mobileRailTrigger).toBeVisible();
   await expect(mobileRailTrigger).toHaveAccessibleName('展开笔记位置轨道');
   await mobileRailTrigger.click();
-  await expect(interactLayer.locator('.libernote-note-rail-expanded')).toBeVisible();
+  const mobileRail = interactLayer.locator('.libernote-note-rail-expanded');
+  await expect(mobileRail).toBeVisible();
+  await expect(mobileRail).toHaveCSS('position', 'fixed');
+  await mobileRail.evaluate(element => Promise.all(
+    element.getAnimations({subtree:true}).map(animation => animation.finished),
+  ));
+  const railPaletteOffsetBefore = await Promise.all([
+    mobileRail.boundingBox(),
+    palette.boundingBox(),
+  ]).then(([railBox, toolbarBox]) => toolbarBox.y - (railBox.y + railBox.height));
+  await page.evaluate(() => scrollBy(0, 120));
+  const railPaletteOffsetAfter = await Promise.all([
+    mobileRail.boundingBox(),
+    palette.boundingBox(),
+  ]).then(([railBox, toolbarBox]) => toolbarBox.y - (railBox.y + railBox.height));
+  expect(Math.abs(railPaletteOffsetAfter - railPaletteOffsetBefore)).toBeLessThan(1);
+  await page.evaluate(() => scrollTo(0, 0));
   await expect(mobileRailTrigger).toHaveAccessibleName('收起笔记位置轨道');
   await mobileRailTrigger.click();
 
@@ -2421,6 +2562,8 @@ test('creates and focuses a colored element note by dragging the touch palette',
   await expect(preview).toHaveAttribute('data-preview-editing', 'true');
   await expect(preview.locator('.libernote-preview-inline-editor')).toBeVisible();
   await expect(preview.locator('.libernote-color-button')).toHaveCount(4);
+  await expect(preview.getByRole('button', {name:'定位到笔记元素'})).toHaveCount(0);
+  await expect(preview.getByRole('button', {name:/固定笔记预览|取消固定笔记预览/})).toHaveCount(0);
   const textEditor = preview.getByRole('textbox', {name: '笔记内容'});
   await expect(textEditor).toBeVisible();
   await expect(textEditor).toBeFocused();
@@ -2462,6 +2605,29 @@ test('creates and focuses a colored element note by dragging the touch palette',
   })).toBe(true);
 
   await expect(preview).toHaveAttribute('data-preview-editing', 'false');
+  const locateButton = preview.getByRole('button', {name:'定位到笔记元素'});
+  await expect(locateButton).toBeVisible();
+  const previewPinButton = preview.getByRole('button', {name:'固定笔记预览'});
+  await expect(previewPinButton).toBeVisible();
+  const previewPinButtonBox = await previewPinButton.boundingBox();
+  await devtools.send('Input.dispatchTouchEvent', {
+    type:'touchStart',
+    touchPoints:[{x:previewPinButtonBox.x + previewPinButtonBox.width / 2, y:previewPinButtonBox.y + previewPinButtonBox.height / 2, id:44}],
+  });
+  await devtools.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+  await expect(previewPinButton).toHaveAttribute('aria-pressed', 'true');
+  await devtools.send('Input.dispatchTouchEvent', {
+    type:'touchStart',
+    touchPoints:[{x:previewPinButtonBox.x + previewPinButtonBox.width / 2, y:previewPinButtonBox.y + previewPinButtonBox.height / 2, id:45}],
+  });
+  await devtools.send('Input.dispatchTouchEvent', {type:'touchEnd', touchPoints:[]});
+  await expect(previewPinButton).toHaveAttribute('aria-pressed', 'false');
+  // iOS Safari can keep :hover matched after touchend; the released button
+  // still needs to render its resting, transparent state.
+  await previewPinButton.hover();
+  await page.waitForTimeout(80);
+  await expect.poll(() => previewPinButton.evaluate(element => getComputedStyle(element).backgroundColor))
+    .toBe('rgba(0, 0, 0, 0)');
   const notePin = interactLayer.getByRole('button', {name: '查看笔记'});
   await expect(notePin).toBeVisible();
   await expect(notePin).toHaveAttribute('data-preview-trigger-icon', 'article');
@@ -2542,6 +2708,124 @@ test('creates and focuses a colored element note by dragging the touch palette',
     return Object.values(items).some(value => value?.type === 'element' && value?.anchor?.attributes?.['data-testid'] === 'dynamic-card');
   }).toBe(false);
   expect(pageErrors).toEqual([]);
+});
+
+test('keeps an iOS touch preview fully visible and following its note while the target remains onscreen', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  const origin = new URL(baseUrl).origin;
+  const note = {
+    type:'element', noteid:'mobile-scroll-preview', hostname:'127.0.0.1', pathname:'/', url:`${origin}/`,
+    anchor:storedElementAnchor({origin, testId:'resizing-card', text:'Late layout card', cssPath:'[data-testid="resizing-card"]'}),
+    style:'blue', comment:'<p>滚动性能预览</p>', title:'', tags:[], favorite:false,
+  };
+  await serviceWorker.evaluate(async noteToStore => {
+    await new Promise(resolve => chrome.storage.local.clear(resolve));
+    await new Promise(resolve => chrome.storage.local.set({
+      hostnamelist:['127.0.0.1'],
+      '127.0.0.1':{pathnamelist:['/']},
+      '127.0.0.1/':{notelist:[noteToStore.noteid]},
+      [noteToStore.noteid]:noteToStore,
+    }, resolve));
+  }, note);
+
+  const page = await context.newPage();
+  await page.setViewportSize({width:390, height:844});
+  const devtools = await context.newCDPSession(page);
+  await devtools.send('Emulation.setTouchEmulationEnabled', {enabled:true, maxTouchPoints:5});
+  await page.goto(baseUrl);
+  const target = page.locator('[data-testid="resizing-card"]');
+  await target.evaluate(element => element.scrollIntoView({block:'center'}));
+
+  const interactLayer = page.locator('#libernote-interact-layer');
+  await interactLayer.evaluate(element => {
+    element.setAttribute('data-libernote-platform', 'safari-ios');
+  });
+  await interactLayer.locator(
+    '.libernote-touch-note-pin[data-noteid="mobile-scroll-preview"]',
+  ).click();
+  const preview = interactLayer.locator('.libernote-desktop-note-preview-touch');
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute('data-preview-pinned', 'false');
+  await expect.poll(() => preview.evaluate(element => (
+    getComputedStyle(element).backdropFilter
+  ))).toBe('none');
+  await preview.evaluate(element => Promise.all(
+    element.getAnimations({subtree:true}).map(animation => animation.finished),
+  ));
+
+  const scrollResult = await preview.evaluate(async element => {
+    const before = element.getBoundingClientRect();
+    const target = document.querySelector('[data-testid="resizing-card"]');
+    const pin = document.querySelector('.libernote-touch-note-pin[data-noteid="mobile-scroll-preview"]');
+    const targetBefore = target.getBoundingClientRect();
+    const nativeTargetRect = target.getBoundingClientRect.bind(target);
+    let targetRectReads = 0;
+    target.getBoundingClientRect = () => {
+      targetRectReads += 1;
+      return nativeTargetRect();
+    };
+    let previewPositionWrites = 0;
+    let pinPositionWrites = 0;
+    let hiddenFrames = 0;
+    let minimumOpacity = 1;
+    const observer = new MutationObserver(records => {
+      previewPositionWrites += records.filter(record => record.attributeName === 'style').length;
+    });
+    observer.observe(element, {
+      attributes:true,
+      subtree:true,
+      attributeFilter:['class', 'style', 'data-preview-phase'],
+    });
+    const pinObserver = new MutationObserver(records => {
+      pinPositionWrites += records.filter(record => record.attributeName === 'style').length;
+    });
+    pinObserver.observe(pin, {attributes:true, attributeFilter:['style']});
+    const startScroll = scrollY;
+    const maxScroll = Math.min(
+      document.documentElement.scrollHeight - innerHeight,
+      startScroll + Math.max(0, targetBefore.bottom - 20),
+    );
+    for(let frame = 0; frame < 30; frame += 1){
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      scrollTo(0, startScroll + (maxScroll - startScroll) * ((frame + 1) / 30));
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      minimumOpacity = Math.min(minimumOpacity, Number.parseFloat(style.opacity));
+      if(rect.width <= 0
+        || rect.height <= 0
+        || style.display === 'none'
+        || style.visibility === 'hidden'
+        || Number.parseFloat(style.opacity) < .01){
+        hiddenFrames += 1;
+      }
+    }
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    observer.disconnect();
+    pinObserver.disconnect();
+    const after = element.getBoundingClientRect();
+    const targetAfter = target.getBoundingClientRect();
+    delete target.getBoundingClientRect;
+    return {
+      previewPositionWrites,
+      pinPositionWrites,
+      targetRectReads,
+      hiddenFrames,
+      minimumOpacity,
+      previewDeltaY:after.top - before.top,
+      targetDeltaY:targetAfter.top - targetBefore.top,
+      targetAfter:{top:targetAfter.top, bottom:targetAfter.bottom},
+    };
+  });
+  expect(scrollResult.hiddenFrames).toBe(0);
+  expect(scrollResult.targetAfter.top).toBeLessThan(0);
+  expect(scrollResult.targetAfter.bottom).toBeGreaterThan(0);
+  expect(scrollResult.minimumOpacity).toBeGreaterThanOrEqual(.95);
+  expect(Math.abs(scrollResult.previewDeltaY - scrollResult.targetDeltaY)).toBeLessThan(3);
+  expect(scrollResult.targetRectReads).toBeLessThanOrEqual(12);
+  expect(scrollResult.previewPositionWrites).toBeLessThanOrEqual(2);
+  expect(scrollResult.pinPositionWrites).toBeLessThanOrEqual(2);
+  await page.evaluate(() => scrollBy(0, 140));
+  await expect(preview).toHaveCount(0);
 });
 
 test('supports the note rail and multiple pinned previews with touch gestures', async () => {

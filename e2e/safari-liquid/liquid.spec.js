@@ -2,6 +2,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {build} = require('esbuild');
 const {expect, test} = require('@playwright/test');
+const {PNG} = require('pngjs');
 
 const fixtureEntry = path.resolve(__dirname, 'fixture-entry.js');
 const bundlePath = path.join(os.tmpdir(), `libernote-safari-liquid-${process.pid}.js`);
@@ -207,8 +208,118 @@ test.beforeAll(async () => {
     target: 'es2020',
     define: {'process.env.NODE_ENV': '"production"'},
     outfile: bundlePath,
+    loader: {'.js': 'jsx', '.scss': 'empty'},
     logLevel: 'silent',
   });
+});
+
+function visualDifference(referenceBuffer, candidateBuffer, baselineBuffer) {
+  const reference = PNG.sync.read(referenceBuffer);
+  const candidate = PNG.sync.read(candidateBuffer);
+  const baseline = PNG.sync.read(baselineBuffer);
+  let active = 0;
+  let totalDifference = 0;
+  const boxes = [
+    {left:reference.width, top:reference.height, right:-1, bottom:-1},
+    {left:reference.width, top:reference.height, right:-1, bottom:-1},
+  ];
+  for(let pixel = 0; pixel < reference.width * reference.height; pixel++){
+    const offset = pixel * 4;
+    let referenceDelta = 0;
+    let candidateDelta = 0;
+    let difference = 0;
+    for(let channel = 0; channel < 4; channel++){
+      referenceDelta = Math.max(referenceDelta, Math.abs(reference.data[offset + channel] - baseline.data[offset + channel]));
+      candidateDelta = Math.max(candidateDelta, Math.abs(candidate.data[offset + channel] - baseline.data[offset + channel]));
+      difference += Math.abs(reference.data[offset + channel] - candidate.data[offset + channel]);
+    }
+    const x = pixel % reference.width;
+    const y = Math.floor(pixel / reference.width);
+    for(const [index, delta] of [referenceDelta, candidateDelta].entries()){
+      if(delta <= 2) continue;
+      boxes[index].left = Math.min(boxes[index].left, x);
+      boxes[index].top = Math.min(boxes[index].top, y);
+      boxes[index].right = Math.max(boxes[index].right, x);
+      boxes[index].bottom = Math.max(boxes[index].bottom, y);
+    }
+    if(referenceDelta > 2 || candidateDelta > 2){
+      active++;
+      totalDifference += difference / 4;
+    }
+  }
+  const intersection = {
+    left:Math.max(boxes[0].left, boxes[1].left),
+    top:Math.max(boxes[0].top, boxes[1].top),
+    right:Math.min(boxes[0].right, boxes[1].right),
+    bottom:Math.min(boxes[0].bottom, boxes[1].bottom),
+  };
+  const area = box => Math.max(0, box.right - box.left + 1) * Math.max(0, box.bottom - box.top + 1);
+  const intersectionArea = area(intersection);
+  const unionArea = area(boxes[0]) + area(boxes[1]) - intersectionArea;
+  return {
+    active,
+    meanAbsoluteError:active ? totalDifference / active : Infinity,
+    boundingBoxIou:unionArea ? intersectionArea / unionArea : 0,
+    boxes,
+  };
+}
+
+test('matches the settled SVG gooey filter appearance in WebKit', async ({page}) => {
+  await preparePage(page);
+  await page.evaluate(async rectangle => {
+    const host = document.createElement('div');
+    host.id = 'svg-reference-host';
+    host.style.cssText = 'position:fixed;inset:0;pointer-events:none;display:none';
+    document.body.append(host);
+    const style = document.createElement('style');
+    style.textContent = '.selected-rect-glow{opacity:var(--libernote-edge-glow-opacity,.32)}';
+    document.head.append(style);
+    const target = document.querySelector('[data-target="0"]');
+    const pointPosition = {x:rectangle.left + rectangle.width + 8, y:rectangle.top + rectangle.height / 2};
+    const coverage = rectangle.width * rectangle.height / (innerWidth * innerHeight);
+    const visualFade = 1 - 0.62 * Math.pow(coverage, 0.72);
+    window.__svgReference = window.__libernoteSafariLiquid.mountSvgReference(host, target, {pointPosition});
+    window.__liquidHarness.service.update('parity', {
+      shape:rectangle, pointPosition, opacity:1, visualFade,
+      surfaceColor:'#6274f5', glowColor:'#7184ff', darkMode:false,
+      showCursorGlow:true, enablePointerLiquid:true,
+    }, 50);
+    await new Promise(resolve => setTimeout(resolve, 650));
+  }, RECTANGLES[0]);
+
+  const svgHost = page.locator('#svg-reference-host');
+  const canvas = page.locator('#liquid-canvas');
+  const compare = async state => {
+    await svgHost.evaluate(node => { node.style.display = 'none'; });
+    await canvas.evaluate(node => { node.style.visibility = 'hidden'; });
+    const baseline = await page.screenshot();
+    await canvas.evaluate(node => { node.style.visibility = 'visible'; });
+    const webgl = await page.screenshot();
+    await canvas.evaluate(node => { node.style.visibility = 'hidden'; });
+    await svgHost.evaluate(node => { node.style.display = 'block'; });
+    const svg = await page.screenshot();
+    const difference = visualDifference(svg, webgl, baseline);
+    console.log(`safari-liquid svg parity ${state}=${JSON.stringify(difference)}`);
+    expect(difference.active).toBeGreaterThan(1000);
+    expect(difference.boundingBoxIou).toBeGreaterThan(0.82);
+    expect(difference.meanAbsoluteError).toBeLessThan(34);
+  };
+  await compare('connected');
+
+  await page.evaluate(async rectangle => {
+    const target = document.querySelector('[data-target="0"]');
+    const pointPosition = {x:rectangle.left + rectangle.width + 90, y:rectangle.top + rectangle.height / 2};
+    const coverage = rectangle.width * rectangle.height / (innerWidth * innerHeight);
+    const visualFade = 1 - 0.62 * Math.pow(coverage, 0.72);
+    window.__svgReference.render(target, {pointPosition});
+    window.__liquidHarness.service.update('parity', {
+      shape:rectangle, pointPosition, opacity:1, visualFade,
+      surfaceColor:'#6274f5', glowColor:'#7184ff', darkMode:false,
+      showCursorGlow:true, enablePointerLiquid:true,
+    }, 50);
+    await new Promise(resolve => setTimeout(resolve, 650));
+  }, RECTANGLES[0]);
+  await compare('detached');
 });
 
 test('renders connected, detached, and morphing states with the real WebGL2 service', async ({page}) => {
@@ -264,6 +375,82 @@ test('renders connected, detached, and morphing states with the real WebGL2 serv
   });
   console.log(`safari-liquid stable-scene draw-count=${JSON.stringify(stability)}`);
   if(stability.available) expect(stability.after, 'draw count should stabilize after the scene settles').toBe(stability.before);
+});
+
+test('fades the WebGL preselection around page scrolling', async ({page}) => {
+  await preparePage(page);
+  await page.evaluate(() => {
+    document.body.style.minHeight = '2400px';
+    const target = document.createElement('article');
+    target.id = 'scroll-regression-target';
+    target.style.cssText = 'position:absolute;left:120px;top:500px;width:320px;height:120px;background:#fff';
+    document.body.append(target);
+    const host = document.createElement('div');
+    host.id = 'scroll-regression-host';
+    document.body.append(host);
+    window.__scrollRegression = window.__libernoteSafariLiquid.mountWebGLRect(
+      host,
+      window.__liquidHarness.service,
+      target,
+    );
+    return new Promise(resolve => setTimeout(resolve, 650));
+  });
+
+  const canvas = page.locator('#liquid-canvas');
+  const painted = await page.screenshot();
+  await canvas.evaluate(node => { node.style.visibility = 'hidden'; });
+  const baselineBeforeScroll = await page.screenshot();
+  await canvas.evaluate(node => { node.style.visibility = 'visible'; });
+  const beforeDifference = visualDifference(painted, baselineBeforeScroll, baselineBeforeScroll);
+  expect(beforeDifference.active).toBeGreaterThan(1000);
+
+  await page.evaluate(() => window.scrollTo(0, 360));
+  await page.waitForTimeout(40);
+  const fadingOut = await page.screenshot();
+  await canvas.evaluate(node => { node.style.visibility = 'hidden'; });
+  const baselineDuringFadeOut = await page.screenshot();
+  const fadeOutDifference = visualDifference(fadingOut, baselineDuringFadeOut, baselineDuringFadeOut);
+  expect(fadeOutDifference.active).toBeGreaterThan(500);
+
+  await canvas.evaluate(node => { node.style.visibility = 'visible'; });
+  await page.waitForTimeout(180);
+  const afterScroll = await page.screenshot();
+  await canvas.evaluate(node => { node.style.visibility = 'hidden'; });
+  const baselineAfterScroll = await page.screenshot();
+  const afterDifference = visualDifference(afterScroll, baselineAfterScroll, baselineAfterScroll);
+  expect(afterDifference.active).toBe(0);
+
+  await canvas.evaluate(node => { node.style.visibility = 'visible'; });
+  await page.setViewportSize({width:1260, height:780});
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const afterResize = await page.screenshot();
+  await canvas.evaluate(node => { node.style.visibility = 'hidden'; });
+  const baselineAfterResize = await page.screenshot();
+  const resizeDifference = visualDifference(afterResize, baselineAfterResize, baselineAfterResize);
+  expect(resizeDifference.active).toBe(0);
+
+  await canvas.evaluate(node => { node.style.visibility = 'visible'; });
+  await page.evaluate(() => {
+    const target = document.querySelector('#scroll-regression-target');
+    window.__scrollRegression.render(target, {pointPosition:{x:300, y:200}});
+  });
+  await page.waitForTimeout(80);
+  const fadingIn = await page.screenshot();
+  await canvas.evaluate(node => { node.style.visibility = 'hidden'; });
+  const baselineDuringFadeIn = await page.screenshot();
+  const fadeInDifference = visualDifference(fadingIn, baselineDuringFadeIn, baselineDuringFadeIn);
+  const fadeInEnergy = fadeInDifference.active * fadeInDifference.meanAbsoluteError;
+  expect(fadeInDifference.active).toBeGreaterThan(500);
+
+  await canvas.evaluate(node => { node.style.visibility = 'visible'; });
+  await page.waitForTimeout(180);
+  const settledAgain = await page.screenshot();
+  await canvas.evaluate(node => { node.style.visibility = 'hidden'; });
+  const baselineSettledAgain = await page.screenshot();
+  const settledDifference = visualDifference(settledAgain, baselineSettledAgain, baselineSettledAgain);
+  const settledEnergy = settledDifference.active * settledDifference.meanAbsoluteError;
+  expect(settledDifference.active).toBeGreaterThan(1000);
+  expect(settledEnergy).toBeGreaterThan(fadeInEnergy * 1.05);
 });
 
 test('keeps rAF performance within the approved WebKit liquid thresholds', async ({page}) => {

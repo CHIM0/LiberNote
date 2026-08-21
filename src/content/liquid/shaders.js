@@ -1,6 +1,8 @@
-// WebGL2 / GLSL ES 3.00 only. The fragment shader builds the complete liquid
-// silhouette analytically, so the renderer never needs an off-screen texture
-// or a filter pass.
+// Safari WebGL2 replica of SvgLiquidRect's SVG filter graph. Geometry is
+// rasterized into SourceGraphic first, then the same conceptual stages are
+// evaluated as texture passes: Gaussian blur -> alpha threshold (goo) ->
+// morphology outline -> diffused edge glow -> premultiplied composition.
+
 export const VERTEX_SHADER_SOURCE = `#version 300 es
 precision highp float;
 
@@ -9,106 +11,183 @@ void main() {
     gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-export const FRAGMENT_SHADER_SOURCE = `#version 300 es
+export const MASK_VERTEX_SHADER_SOURCE = `#version 300 es
+precision highp float;
+
+layout(location = 0) in vec2 aPosition;
+layout(location = 1) in float aAlpha;
+uniform vec4 uViewport;
+out float vAlpha;
+
+void main() {
+    vec2 local = (aPosition - uViewport.xy) / uViewport.zw;
+    gl_Position = vec4(local.x * 2.0 - 1.0, 1.0 - local.y * 2.0, 0.0, 1.0);
+    vAlpha = aAlpha;
+}`;
+
+export const MASK_FRAGMENT_SHADER_SOURCE = `#version 300 es
+precision highp float;
+
+in float vAlpha;
+out vec4 outColor;
+
+void main() {
+    outColor = vec4(vAlpha);
+}`;
+
+export const BLUR_FRAGMENT_SHADER_SOURCE = `#version 300 es
+precision highp float;
+
+uniform sampler2D uTexture;
+uniform vec2 uTexelDirection;
+uniform float uSigma;
+out vec4 outColor;
+
+void main() {
+    vec2 uv = gl_FragCoord.xy / vec2(textureSize(uTexture, 0));
+    if(uSigma <= 0.01){
+        outColor = texture(uTexture, uv);
+        return;
+    }
+    vec4 sum = vec4(0.0);
+    float weightSum = 0.0;
+    // Seventeen bilinear samples span ±4 sigma. This tracks WebKit's SVG
+    // Gaussian envelope closely without the cost of a 100+ tap physical kernel.
+    for(int index = -8; index <= 8; index++){
+        float normalized = float(index) * 0.5;
+        float weight = exp(-0.5 * normalized * normalized);
+        vec2 offset = uTexelDirection * (normalized * uSigma);
+        sum += texture(uTexture, uv + offset) * weight;
+        weightSum += weight;
+    }
+    outColor = sum / max(weightSum, 0.0001);
+}`;
+
+export const EDGE_FRAGMENT_SHADER_SOURCE = `#version 300 es
+precision highp float;
+
+uniform sampler2D uBlurredSource;
+uniform vec3 uGoo;
+uniform vec2 uTextureSize;
+out vec4 outColor;
+
+float gooAt(vec2 uv) {
+    return clamp(texture(uBlurredSource, uv).a * uGoo.x + uGoo.y, 0.0, 1.0);
+}
+
+float erodedGoo(vec2 uv, float radius) {
+    float value = 1.0;
+    for(int y = -2; y <= 2; y++){
+        for(int x = -2; x <= 2; x++){
+            vec2 offset = vec2(float(x), float(y)) * (radius * 0.5) / uTextureSize;
+            value = min(value, gooAt(uv + offset));
+        }
+    }
+    return value;
+}
+
+void main() {
+    vec2 uv = gl_FragCoord.xy / uTextureSize;
+    float goo = gooAt(uv);
+    float edge = max(goo - erodedGoo(uv, uGoo.z), 0.0);
+    outColor = vec4(edge);
+}`;
+
+export const HALO_FRAGMENT_SHADER_SOURCE = `#version 300 es
 precision highp float;
 
 uniform vec2 uViewportOrigin;
 uniform float uDpr;
-uniform vec4 uRect;
-uniform float uCornerRadius;
-uniform vec4 uPointer;
-uniform vec4 uAnchorBulge;
-uniform vec4 uNeck;
-uniform vec4 uDroplet;
-uniform vec4 uCarry;
-uniform vec4 uSurfaceColor;
-uniform vec4 uGlowColor;
-uniform vec2 uOpacityFade;
-
+uniform float uCanvasHeight;
+uniform vec4 uHalo;
+uniform vec3 uGlowColor;
 out vec4 outColor;
-
-float sdRoundedBox(vec2 p, vec2 center, vec2 halfSize, float radius) {
-    vec2 q = abs(p - center) - halfSize + radius;
-    return min(max(q.x, q.y), 0.0) + length(max(q, 0.0)) - radius;
-}
-
-float sdEllipseApprox(vec2 p, vec2 center, vec2 axes, vec2 direction) {
-    vec2 tangent = vec2(-direction.y, direction.x);
-    vec2 local = vec2(dot(p - center, direction), dot(p - center, tangent));
-    vec2 safeAxes = max(axes, vec2(0.001));
-    float normalized = length(local / safeAxes) - 1.0;
-    return normalized * min(safeAxes.x, safeAxes.y);
-}
-
-float sdTaperedCapsule(vec2 p, vec2 a, vec2 b, float ra, float rb) {
-    vec2 ba = b - a;
-    float denom = max(dot(ba, ba), 0.0001);
-    float h = clamp(dot(p - a, ba) / denom, 0.0, 1.0);
-    return length(p - mix(a, b, h)) - mix(ra, rb, h);
-}
-
-float smoothUnion(float a, float b, float k) {
-    float safeK = max(k, 0.001);
-    float h = clamp(0.5 + 0.5 * (b - a) / safeK, 0.0, 1.0);
-    return mix(b, a, h) - safeK * h * (1.0 - h);
-}
 
 void main() {
     vec2 p = vec2(gl_FragCoord.x / uDpr,
-                  (uPointer.w - gl_FragCoord.y) / uDpr) + uViewportOrigin;
+                  (uCanvasHeight - gl_FragCoord.y) / uDpr) + uViewportOrigin;
+    float t = length(p - uHalo.xy) / max(uHalo.z, 0.001);
+    if(t >= 1.0 || uHalo.w <= 0.0){
+        outColor = vec4(0.0);
+        return;
+    }
+    vec3 color;
+    float alpha;
+    if(t <= 0.34){
+        float stage = t / 0.34;
+        color = mix(vec3(1.0), uGlowColor, stage);
+        alpha = mix(0.32, 0.17, stage);
+    }else{
+        color = uGlowColor;
+        alpha = 0.17 * (1.0 - (t - 0.34) / 0.66);
+    }
+    alpha *= uHalo.w;
+    outColor = vec4(color * alpha, alpha);
+}`;
 
-    vec2 rectCenter = uRect.xy + uRect.zw * 0.5;
-    float d = sdRoundedBox(p, rectCenter, uRect.zw * 0.5, uCornerRadius);
+export const FRAGMENT_SHADER_SOURCE = `#version 300 es
+precision highp float;
 
-    float liquidEnabled = uPointer.z;
-    if (liquidEnabled > 0.5) {
-        vec2 direction = uPointer.xy - uAnchorBulge.xy;
-        float directionLength = length(direction);
-        direction = directionLength > 0.001 ? direction / directionLength : vec2(1.0, 0.0);
+uniform sampler2D uBlurredSource;
+uniform sampler2D uBaseMask;
+uniform sampler2D uEdgeGlow;
+uniform sampler2D uHaloTexture;
+uniform vec2 uTextureSize;
+uniform vec2 uViewportOrigin;
+uniform float uDpr;
+uniform float uCanvasHeight;
+uniform vec3 uSurfaceColor;
+uniform vec4 uStyle;
+uniform vec3 uGoo;
+uniform vec4 uCarry;
+out vec4 outColor;
 
-        if (uAnchorBulge.z > 0.01) {
-            vec2 bulgeCenter = uAnchorBulge.xy + direction * uAnchorBulge.z * 0.45;
-            float bulgeD = length(p - bulgeCenter) - (uAnchorBulge.w + uAnchorBulge.z * 0.32);
-            d = smoothUnion(d, bulgeD, max(2.0, uAnchorBulge.w * 0.65));
-        }
-        if (uNeck.z > 0.01) {
-            float neckD = sdTaperedCapsule(p, uAnchorBulge.xy, uNeck.xy,
-                max(1.0, uNeck.z * 0.72), uNeck.z);
-            d = smoothUnion(d, neckD, max(1.25, uNeck.z * 0.75));
-        }
-        if (uDroplet.z > 0.01 && uDroplet.w > 0.001) {
-            vec2 axes = vec2(uDroplet.z * (1.0 + 0.18 * uNeck.w),
-                             uDroplet.z * (1.0 - 0.10 * uNeck.w));
-            float dropD = sdEllipseApprox(p, uDroplet.xy, axes, direction);
-            d = smoothUnion(d, dropD, max(1.5, uDroplet.z * 0.22));
+float gooAt(vec2 uv) {
+    return clamp(texture(uBlurredSource, uv).a * uGoo.x + uGoo.y, 0.0, 1.0);
+}
+
+float erodedGoo(vec2 uv, float radius) {
+    float value = 1.0;
+    for(int y = -2; y <= 2; y++){
+        for(int x = -2; x <= 2; x++){
+            vec2 offset = vec2(float(x), float(y)) * (radius * 0.5) / uTextureSize;
+            value = min(value, gooAt(uv + offset));
         }
     }
+    return value;
+}
 
-    float aa = max(fwidth(d), 0.75 / uDpr);
-    float inside = 1.0 - smoothstep(-aa, aa, d);
-    float outline = 1.0 - smoothstep(0.0, aa * 1.6, abs(d));
-    float glow = exp(-max(d, 0.0) * 0.105) * (1.0 - inside);
-    float carryD = length(p - uCarry.xy) - uCarry.z;
-    float carryInside = (1.0 - smoothstep(-aa, aa, carryD)) * uCarry.w;
-    float carryOutline = (1.0 - smoothstep(0.0, aa * 1.6, abs(carryD))) * uCarry.w;
-    float carryGlow = exp(-max(carryD, 0.0) * 0.105) * (1.0 - carryInside) * uCarry.w;
-    inside = max(inside, carryInside);
-    outline = max(outline, carryOutline);
-    glow = max(glow, carryGlow);
+vec4 layer(vec3 color, float alpha) {
+    return vec4(color * alpha, alpha);
+}
 
-    vec2 highlightCenter = rectCenter + vec2(-uRect.z, -uRect.w) * 0.12;
-    float highlight = exp(-length(p - highlightCenter) / max(18.0, min(uRect.z, uRect.w) * 0.42));
-    highlight *= inside * 0.22;
+vec4 over(vec4 foreground, vec4 background) {
+    return foreground + background * (1.0 - foreground.a);
+}
 
-    float opacity = clamp(uOpacityFade.x * uOpacityFade.y, 0.0, 1.0);
-    float fillAlpha = inside * uSurfaceColor.a * 0.12 * opacity;
-    float edgeAlpha = outline * 0.70 * opacity;
-    float glowAlpha = glow * uGlowColor.a * 0.34 * opacity;
-    float specAlpha = highlight * opacity;
-    float alpha = clamp(fillAlpha + edgeAlpha + glowAlpha + specAlpha, 0.0, 1.0);
-    vec3 premultiplied = uSurfaceColor.rgb * fillAlpha
-        + mix(uSurfaceColor.rgb, vec3(1.0), 0.35) * edgeAlpha
-        + uGlowColor.rgb * glowAlpha
-        + vec3(1.0) * specAlpha;
-    outColor = vec4(min(premultiplied, vec3(alpha)), alpha);
+void main() {
+    vec2 uv = gl_FragCoord.xy / uTextureSize;
+    float goo = gooAt(uv);
+    float outline = max(goo - erodedGoo(uv, uGoo.z), 0.0);
+    float edgeGlow = texture(uEdgeGlow, uv).a;
+
+    vec4 result = layer(uSurfaceColor, edgeGlow * uStyle.z);
+    result = over(layer(uSurfaceColor, goo * uStyle.x), result);
+    result = over(layer(uSurfaceColor, outline * uStyle.y), result);
+
+    if(uCarry.z > 0.01 && uCarry.w > 0.001){
+        vec2 p = vec2(gl_FragCoord.x / uDpr,
+                      (uCanvasHeight - gl_FragCoord.y) / uDpr) + uViewportOrigin;
+        float signedDistance = length(p - uCarry.xy) - uCarry.z;
+        float aa = max(fwidth(signedDistance), 0.65 / uDpr);
+        float fill = 1.0 - smoothstep(-aa, aa, signedDistance);
+        float stroke = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, abs(signedDistance));
+        result = over(layer(uSurfaceColor, fill * uStyle.x * uCarry.w), result);
+        result = over(layer(uSurfaceColor, stroke * uStyle.y * uCarry.w), result);
+    }
+
+    vec4 halo = texture(uHaloTexture, uv);
+    halo *= texture(uBaseMask, uv).a;
+    result = over(halo, result);
+    outColor = result;
 }`;

@@ -7,7 +7,10 @@ import ElementSelector from "./ElementSelector";
 import Editor from "./Editor";
 import eventBus from "./eventBus";
 import {installAgentCaptureListener} from './agentCapture';
-import {isSafari as compileTimeIsSafari} from '../platform/capabilities.js';
+import {
+    isSafari as compileTimeIsSafari,
+    target as compileTimeTarget,
+} from '../platform/capabilities.js';
 import {detectSafariRenderingEnvironment} from './liquid/runtime.js';
 import {createSafariLiquidService} from './liquid/SafariLiquidService.js';
 import {SafariLiquidProvider} from './liquid/context.js';
@@ -88,9 +91,13 @@ export function createSVGRoot(documentRef = globalThis.document){
  * 创建交互层的根元素
  * @returns {HTMLDivElement} 交互层的根DIV元素
  */
-export function createDIVRoot(documentRef = globalThis.document){
+export function createDIVRoot(
+    documentRef = globalThis.document,
+    platformTarget = compileTimeTarget,
+){
     let libernoteInteractLayer = documentRef.createElement('div');
     libernoteInteractLayer.setAttribute('id','libernote-interact-layer');
+    libernoteInteractLayer.setAttribute('data-libernote-platform', platformTarget);
     documentRef.body.appendChild(libernoteInteractLayer);
     return libernoteInteractLayer;
 }
