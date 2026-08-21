@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {
     Check,
     Code,
@@ -112,13 +112,15 @@ function RichTextEditor({
         });
     }, []);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         const editor = editorRef.current;
         if (!editor) return;
         document.execCommand('defaultParagraphSeparator', false, 'p');
         editor.innerHTML = sanitizeCommentHtml(value);
-        placeCaretAtEnd(editor);
-        if (autoFocus) editor.focus({preventScroll: true});
+        if (autoFocus) {
+            placeCaretAtEnd(editor);
+            editor.focus({preventScroll: true});
+        }
         document.addEventListener('selectionchange', refreshFormatState);
         return () => document.removeEventListener('selectionchange', refreshFormatState);
         // Mount-only: the editor owns its DOM while it stays mounted.

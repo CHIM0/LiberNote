@@ -144,10 +144,12 @@ function Editor({rects}) {
         if(selected instanceof Element) return sticker.changeElementComment(selected, noteId, value);
         return Promise.resolve();
     }
-    function requestTouchEdit(noteid){
+    function requestTouchEdit(noteid, {synchronous = false} = {}){
         if(!touchMode || !noteid) return;
         touchEditRequestSequence.current += 1;
-        setTouchEditRequest({noteid, requestId:touchEditRequestSequence.current});
+        const request = {noteid, requestId:touchEditRequestSequence.current};
+        if(synchronous) flushSync(() => setTouchEditRequest(request));
+        else setTouchEditRequest(request);
     }
     function clickEventHandler(stylename = 'blue'){
         // event.preventDefault();
@@ -176,7 +178,9 @@ function Editor({rects}) {
             setCurComment('');
             setIsTextEditorOpen(false);
             if(touchMode){
-                requestTouchEdit(noteid);
+                const iosSafari = document.getElementById('libernote-interact-layer')
+                    ?.getAttribute('data-libernote-platform') === 'safari-ios';
+                requestTouchEdit(noteid, {synchronous:iosSafari});
                 setCurSelectedElement(null);
                 setCurSelectedNoteid(null);
                 setIsSticked(false);
@@ -512,7 +516,7 @@ function Editor({rects}) {
             noteid = sticker.stickElement(element, color);
         }
 
-        flushSync(() => requestTouchEdit(noteid));
+        requestTouchEdit(noteid, {synchronous:true});
     }
     function cancelTouchSelection(){
         eventBus.emit('touch-selection-finish');

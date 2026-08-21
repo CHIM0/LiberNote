@@ -1,4 +1,5 @@
 import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {flushSync} from 'react-dom';
 import {
     Article,
     ArrowCounterClockwise,
@@ -34,6 +35,9 @@ const PREVIEW_DELAY = 260;
 const PREVIEW_CLOSE_DELAY = 180;
 const PREVIEW_EXIT_DURATION = 160;
 const IOS_SCROLL_LAYOUT_INTERVAL = 80;
+const IOS_KEYBOARD_SAFE_HEIGHT_RATIO = .52;
+const IOS_KEYBOARD_ACCESSORY_INSET = 48;
+const IOS_KEYBOARD_MIN_EDITOR_HEIGHT = 240;
 const PREVIEW_DRAG_THRESHOLD = 4;
 const PREVIEW_SNAP_DISTANCE = 64;
 const PREVIEW_SNAP_DURATION = 190;
@@ -129,6 +133,7 @@ function DesktopNoteNavigator({
     const previewAppearanceSequence = useRef(0);
     const previewNodes = useRef(new Map());
     const previewSizeCache = useRef(new Map());
+    const previewEditViewportHeights = useRef(new Map());
     const previewDrag = useRef(null);
     const previewVisibilityGrace = useRef(new Map());
     const previewVisibilityTimer = useRef(null);
@@ -192,7 +197,7 @@ function DesktopNoteNavigator({
         previewExitTimers.current.clear();
         previewExitTokens.current.clear();
     };
-    const commitPreview = (note, source, {editing = false} = {}) => {
+    const commitPreview = (note, source, {editing = false, focusEditor = false} = {}) => {
         updatePreviews(current => {
             const existing = current.find(preview => preview.noteid === note.noteid);
             if(existing){
@@ -210,7 +215,7 @@ function DesktopNoteNavigator({
                             snapping:false,
                             manualPosition:null,
                         } : {}),
-                        ...(editing ? {editing:true, draft:note.comment ?? ''} : {}),
+                        ...(editing ? {editing:true, focusEditor, draft:note.comment ?? ''} : {}),
                     }
                     : preview);
             }
@@ -225,6 +230,7 @@ function DesktopNoteNavigator({
                 snapping:false,
                 manualPosition:null,
                 editing,
+                focusEditor:editing && focusEditor,
                 draft:editing ? note.comment ?? '' : '',
             }];
         });
@@ -261,12 +267,12 @@ function DesktopNoteNavigator({
             window.setTimeout(() => finishPreviewExit(noteid, token), PREVIEW_EXIT_DURATION),
         );
     };
-    const openPreview = (note, source, delayed = false, {editing = false} = {}) => {
+    const openPreview = (note, source, delayed = false, {editing = false, focusEditor = false} = {}) => {
         clearCloseTimer();
         const apply = () => {
             const existing = previewsRef.current.find(preview => preview.noteid === note.noteid);
             if(existing){
-                if(existing.pinned) return;
+                if(existing.pinned && !editing) return;
                 const otherTransient = [...previewsRef.current].reverse().find(preview => (
                     !preview.pinned
                     && preview.phase !== 'exiting'
@@ -289,7 +295,7 @@ function DesktopNoteNavigator({
                             snapping:false,
                             manualPosition:null,
                         } : {}),
-                        ...(editing ? {editing:true, draft:note.comment ?? ''} : {}),
+                        ...(editing ? {editing:true, focusEditor, draft:note.comment ?? ''} : {}),
                     }
                     : preview));
                 return;
@@ -301,7 +307,7 @@ function DesktopNoteNavigator({
                 if(transient.editing) return;
                 beginPreviewExit(transient.noteid);
             }
-            commitPreview(note, source, {editing});
+            commitPreview(note, source, {editing, focusEditor});
         };
         if(delayed){
             if(openTimer.current !== null && pendingOpenNoteId.current === note.noteid) return;
@@ -324,6 +330,7 @@ function DesktopNoteNavigator({
             const preview = previewsRef.current.find(item => item.noteid === noteid)
                 ?? [...previewsRef.current].reverse().find(item => !item.pinned && item.phase !== 'exiting');
             if(!preview || (!force && (preview.pinned || preview.snapping || preview.editing || preview.source === 'locked'))) return;
+            previewEditViewportHeights.current.delete(preview.noteid);
             const rect = preview.detached
                 ? previewNodes.current.get(preview.noteid)?.getBoundingClientRect()
                 : null;
@@ -410,9 +417,17 @@ function DesktopNoteNavigator({
             },
         );
     };
-    const startInlineEdit = note => {
+    const startInlineEdit = (note, {focusEditor = false, synchronous = false} = {}) => {
         if(!touchMode) return;
-        openPreview(note, 'touch-edit', false, {editing:true});
+        if(iosSafari){
+            previewEditViewportHeights.current.set(
+                note.noteid,
+                Number(window.visualViewport?.height) || window.innerHeight,
+            );
+        }
+        const openEditor = () => openPreview(note, 'touch-edit', false, {editing:true, focusEditor});
+        if(synchronous) flushSync(openEditor);
+        else openEditor();
     };
     const changeInlineDraft = (noteid, draft) => {
         updatePreviews(current => current.map(preview => preview.noteid === noteid
@@ -422,9 +437,11 @@ function DesktopNoteNavigator({
     const finishInlineEdit = note => {
         const preview = previewsRef.current.find(item => item.noteid === note.noteid);
         if(!preview?.editing) return;
+        document.activeElement?.blur?.();
+        previewEditViewportHeights.current.delete(note.noteid);
         onSaveNote(note, preview.draft ?? '');
         updatePreviews(current => current.map(item => item.noteid === note.noteid
-            ? {...item, editing:false, source:'touch'}
+            ? {...item, editing:false, focusEditor:false, source:'touch'}
             : item));
     };
     const deleteInlineNote = note => {
@@ -623,11 +640,17 @@ function DesktopNoteNavigator({
         updatePreviews([]);
     }, [pageKey]);
 
+    const previewModeSignature = previews
+        .map(preview => `${preview.noteid}:${preview.appearanceId}:${preview.editing}`)
+        .join('|');
     useLayoutEffect(() => {
-        if(previews.length === 0) return undefined;
-        setLayoutVersion(version => version + 1);
+        previews.forEach(preview => previewSizeCache.current.delete(preview.noteid));
+        if(previews.length > 0) setLayoutVersion(version => version + 1);
         return undefined;
-    }, [previews.length]);
+        // Re-measure only when a preview opens, closes, or changes edit mode.
+        // Draft changes deliberately do not participate in this signature.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [previewModeSignature]);
 
     useEffect(() => {
         previewsRef.current.forEach(preview => {
@@ -662,12 +685,19 @@ function DesktopNoteNavigator({
                 update();
             }, IOS_SCROLL_LAYOUT_INTERVAL);
         };
+        const updateIOSOverlay = () => {
+            // Document-attached note affordances deliberately use the slower
+            // compositor-friendly path. A keyboard editor is fixed to the
+            // visual viewport and must follow its offset every animation frame.
+            if(previewsRef.current.some(preview => preview.editing)) update();
+            else updateAfterIOSScroll();
+        };
         const onScroll = event => {
             const documentScroll = event.target === document
                 || event.target === window
                 || event.target === document.documentElement
                 || event.target === document.body;
-            if(iosSafari && documentScroll) updateAfterIOSScroll();
+            if(iosSafari && documentScroll) updateIOSOverlay();
             else update();
         };
         const onResize = () => {
@@ -681,7 +711,7 @@ function DesktopNoteNavigator({
         window.addEventListener('scroll', onScroll, true);
         const unsubscribeViewport = subscribeToViewport(
             window,
-            iosSafari ? updateAfterIOSScroll : update,
+            iosSafari ? updateIOSOverlay : update,
         );
         return () => {
             resizeObserver?.disconnect();
@@ -745,13 +775,24 @@ function DesktopNoteNavigator({
         return () => document.removeEventListener('pointerdown', dismissTransientPreview, true);
     }, [touchMode, previews]);
 
+    useLayoutEffect(() => {
+        if(!touchMode || !iosSafari || !editRequest?.noteid) return;
+        const note = locatedNotes.find(item => item.noteid === editRequest.noteid);
+        if(!note) return;
+        // A layout effect reached from Editor's pointer-event flush keeps the
+        // focus call inside iOS Safari's transient user activation. A passive
+        // effect focuses visually but arrives too late to summon the keyboard.
+        startInlineEdit(note, {focusEditor:true});
+        onEditRequestHandled(editRequest.requestId);
+    }, [touchMode, iosSafari, editRequest?.requestId, locatedNotes]);
+
     useEffect(() => {
-        if(!touchMode || !editRequest?.noteid) return;
+        if(!touchMode || iosSafari || !editRequest?.noteid) return;
         const note = locatedNotes.find(item => item.noteid === editRequest.noteid);
         if(!note) return;
         startInlineEdit(note);
         onEditRequestHandled(editRequest.requestId);
-    }, [touchMode, editRequest?.requestId, locatedNotes]);
+    }, [touchMode, iosSafari, editRequest?.requestId, locatedNotes]);
 
     useEffect(() => {
         if(!focusNoteId || !navigationReady) return;
@@ -806,9 +847,11 @@ function DesktopNoteNavigator({
         note:locatedNotes.find(note => note.noteid === preview.noteid),
     })).filter(model => model.note);
     const previewLayouts = new Map();
+    const visualViewportEditingIds = new Set();
+    const viewportFixedPinnedIds = new Set();
     const occupiedPreviewRects = [];
     previewModels
-        .filter(({preview}) => !preview.detached)
+        .filter(({preview}) => !preview.detached || (iosSafari && preview.editing))
         .sort((left, right) => left.note.progress - right.note.progress)
         .forEach(({preview, note}) => {
             const node = previewNodes.current.get(note.noteid);
@@ -819,15 +862,58 @@ function DesktopNoteNavigator({
                 : node?.offsetWidth ?? Math.min(340, viewportBounds.width - (touchMode ? 96 : 118));
             const height = cachedSize?.signature === sizeSignature
                 ? cachedSize.height
-                : node?.offsetHeight ?? (preview.editing ? 430 : 220);
+                : preview.editing
+                    ? 430
+                    : node?.offsetHeight ?? 220;
             if(node && cachedSize?.signature !== sizeSignature){
                 previewSizeCache.current.set(note.noteid, {signature:sizeSignature, width, height});
             }
-            const placement = adaptivePreviewPlacement(note, width, height, occupiedPreviewRects);
+            const editViewportHeight = previewEditViewportHeights.current.get(note.noteid)
+                ?? window.innerHeight;
+            const useVisualViewportLayout = iosSafari && preview.editing;
+            const usePinnedViewportLayout = iosSafari
+                && preview.pinned
+                && !preview.detached
+                && !note.inViewport;
+            const keyboardSafeHeight = useVisualViewportLayout
+                ? Math.max(1, Math.min(
+                    Math.max(1, viewportBounds.height - IOS_KEYBOARD_ACCESSORY_INSET),
+                    Math.max(
+                        IOS_KEYBOARD_MIN_EDITOR_HEIGHT,
+                        editViewportHeight * IOS_KEYBOARD_SAFE_HEIGHT_RATIO - IOS_KEYBOARD_ACCESSORY_INSET,
+                    ),
+                ))
+                : viewportBounds.height;
+            const keyboardSafeLeft = viewportBounds.left + (useVisualViewportLayout ? 8 : 12);
+            const keyboardSafeRight = viewportBounds.right - (useVisualViewportLayout ? 8 : (touchMode ? 72 : 12));
+            const keyboardSafeWidth = Math.max(1, keyboardSafeRight - keyboardSafeLeft);
+            const renderedWidth = useVisualViewportLayout
+                ? keyboardSafeWidth
+                : width;
+            const renderedHeight = useVisualViewportLayout
+                ? Math.max(1, keyboardSafeHeight - 12)
+                : height;
+            if(useVisualViewportLayout) visualViewportEditingIds.add(note.noteid);
+            if(usePinnedViewportLayout) viewportFixedPinnedIds.add(note.noteid);
+            const placement = useVisualViewportLayout
+                ? {
+                    left:keyboardSafeLeft,
+                    top:viewportBounds.top + 8,
+                }
+                : adaptivePreviewPlacement(note, width, height, occupiedPreviewRects);
+            const useDocumentCoordinates = iosSafari
+                && !preview.detached
+                && !useVisualViewportLayout
+                && !usePinnedViewportLayout;
             previewLayouts.set(note.noteid, {
-                left:placement.left + (iosSafari ? window.scrollX : 0),
+                left:placement.left + (useDocumentCoordinates ? window.scrollX : 0),
                 right:'auto',
-                top:placement.top + (iosSafari ? window.scrollY : 0),
+                top:placement.top + (useDocumentCoordinates ? window.scrollY : 0),
+                ...(useVisualViewportLayout ? {
+                    width:renderedWidth,
+                    height:renderedHeight,
+                    maxHeight:renderedHeight,
+                } : {}),
             });
             occupiedPreviewRects.push({
                 left:placement.left,
@@ -838,7 +924,9 @@ function DesktopNoteNavigator({
                 height,
             });
         });
-    previewModels.filter(({preview}) => preview.detached).forEach(({preview, note}) => {
+    previewModels.filter(({preview}) => (
+        preview.detached && !(iosSafari && preview.editing)
+    )).forEach(({preview, note}) => {
         previewLayouts.set(note.noteid, preview.manualPosition
             ? {left:preview.manualPosition.left, right:'auto', top:preview.manualPosition.top}
             : {top:viewportBounds.top + 12});
@@ -1075,7 +1163,7 @@ function DesktopNoteNavigator({
                 if(element) previewNodes.current.set(note.noteid, element);
                 else previewNodes.current.delete(note.noteid);
             }}
-            className={`libernote-desktop-note-preview${preview.phase === 'exiting' ? ' libernote-desktop-note-preview-closing' : ''}${preview.pinned ? ' libernote-desktop-note-preview-pinned' : ''}${preview.detached ? ' libernote-desktop-note-preview-detached' : ''}${preview.dragging ? ' libernote-desktop-note-preview-dragging' : ''}${preview.snapping ? ' libernote-desktop-note-preview-snapping' : ''}${preview.editing ? ' libernote-desktop-note-preview-editing' : ''}${expanded && !preview.detached ? ' libernote-desktop-note-preview-rail-open' : ''}${touchMode ? ' libernote-desktop-note-preview-touch' : ''}`}
+            className={`libernote-desktop-note-preview${preview.phase === 'exiting' ? ' libernote-desktop-note-preview-closing' : ''}${preview.pinned ? ' libernote-desktop-note-preview-pinned' : ''}${preview.detached ? ' libernote-desktop-note-preview-detached' : ''}${preview.dragging ? ' libernote-desktop-note-preview-dragging' : ''}${preview.snapping ? ' libernote-desktop-note-preview-snapping' : ''}${preview.editing ? ' libernote-desktop-note-preview-editing' : ''}${visualViewportEditingIds.has(note.noteid) ? ' libernote-desktop-note-preview-visual-viewport' : ''}${viewportFixedPinnedIds.has(note.noteid) ? ' libernote-desktop-note-preview-viewport-fixed' : ''}${expanded && !preview.detached ? ' libernote-desktop-note-preview-rail-open' : ''}${touchMode ? ' libernote-desktop-note-preview-touch' : ''}`}
             role={touchMode ? 'dialog' : undefined}
             aria-modal={touchMode ? 'false' : undefined}
             aria-label={`笔记预览：${noteLabel(note)}`}
@@ -1106,7 +1194,10 @@ function DesktopNoteNavigator({
                     className="libernote-desktop-note-preview-edit"
                     aria-label="编辑"
                     title="编辑笔记"
-                    onClick={() => startInlineEdit(note)}
+                    onClick={() => startInlineEdit(note, {
+                        focusEditor:iosSafari,
+                        synchronous:iosSafari,
+                    })}
                 ><PencilSimple size={15} /></button>}
                 {(!touchMode || !preview.editing) && <button
                     type="button"
@@ -1123,6 +1214,12 @@ function DesktopNoteNavigator({
                     title={preview.pinned ? '取消固定' : '固定预览'}
                     onClick={() => togglePreviewPin(note.noteid)}
                 ><PushPin size={15} weight={preview.pinned ? 'fill' : 'regular'} /></button>}
+                {touchMode && iosSafari && preview.editing && <button
+                    type="button"
+                    className="libernote-preview-inline-confirm libernote-preview-inline-confirm-compact"
+                    aria-label="完成编辑"
+                    onClick={() => finishInlineEdit(note)}
+                ><Check size={16} weight="bold" /><span>完成</span></button>}
                 <button type="button" aria-label="关闭笔记预览" onClick={() => closePreview(true, note.noteid)}><X size={16} /></button>
             </header>
             {touchMode && preview.editing
@@ -1133,6 +1230,7 @@ function DesktopNoteNavigator({
                         onSave={() => finishInlineEdit(note)}
                         placeholder="写下笔记…"
                         compact
+                        autoFocus={!iosSafari || preview.focusEditor}
                     />
                     <div className="libernote-preview-inline-actions">
                         <div className="libernote-color-selector" aria-label="切换标记颜色">
@@ -1152,12 +1250,12 @@ function DesktopNoteNavigator({
                             aria-label="删除笔记"
                             onClick={() => deleteInlineNote(note)}
                         ><Trash size={18} /></button>
-                        <button
+                        {!iosSafari && <button
                             type="button"
                             className="libernote-preview-inline-confirm"
                             aria-label="完成编辑"
                             onClick={() => finishInlineEdit(note)}
-                        ><Check size={19} weight="bold" /><span>完成</span></button>
+                        ><Check size={19} weight="bold" /><span>完成</span></button>}
                     </div>
                 </div>
                 : commentToPlainText(note.comment)

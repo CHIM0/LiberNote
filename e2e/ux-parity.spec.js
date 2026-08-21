@@ -2567,15 +2567,17 @@ test('creates and focuses a colored element note by dragging the touch palette',
   const textEditor = preview.getByRole('textbox', {name: '笔记内容'});
   await expect(textEditor).toBeVisible();
   await expect(textEditor).toBeFocused();
-  const [adaptiveMobilePreviewBox, adaptiveMobileTargetBox] = await Promise.all([
-    preview.boundingBox(),
-    page.locator('[data-testid="dynamic-card"]').boundingBox(),
-  ]);
-  expect(boxOverlapArea(adaptiveMobilePreviewBox, adaptiveMobileTargetBox)).toBe(0);
-  expect(adaptiveMobilePreviewBox.x).toBeGreaterThanOrEqual(12);
-  expect(adaptiveMobilePreviewBox.y).toBeGreaterThanOrEqual(12);
-  expect(adaptiveMobilePreviewBox.x + adaptiveMobilePreviewBox.width).toBeLessThanOrEqual(318);
-  expect(adaptiveMobilePreviewBox.y + adaptiveMobilePreviewBox.height).toBeLessThanOrEqual(832);
+  await preview.evaluate(async element => {
+    await Promise.all(element.getAnimations({subtree:true}).map(animation => (
+      animation.finished.catch(() => {})
+    )));
+  });
+  const adaptiveMobilePreviewBox = await preview.boundingBox();
+  expect(adaptiveMobilePreviewBox.x).toBeGreaterThanOrEqual(8);
+  expect(adaptiveMobilePreviewBox.y).toBeGreaterThanOrEqual(8);
+  expect(adaptiveMobilePreviewBox.width).toBeGreaterThanOrEqual(370);
+  expect(adaptiveMobilePreviewBox.x + adaptiveMobilePreviewBox.width).toBeLessThanOrEqual(382);
+  expect(adaptiveMobilePreviewBox.y + adaptiveMobilePreviewBox.height).toBeLessThanOrEqual(400);
   if(process.env.LIBERNOTE_MOBILE_INLINE_EDIT_CAPTURE){
     await page.screenshot({path:process.env.LIBERNOTE_MOBILE_INLINE_EDIT_CAPTURE, animations:'disabled'});
   }
@@ -2593,7 +2595,8 @@ test('creates and focuses a colored element note by dragging the touch palette',
   await expect(finishEditButton).toBeVisible();
   const finishEditBox = await finishEditButton.boundingBox();
   expect(finishEditBox.width).toBeGreaterThanOrEqual(44);
-  expect(finishEditBox.height).toBeGreaterThanOrEqual(44);
+  expect(finishEditBox.height).toBeGreaterThanOrEqual(30);
+  expect(finishEditBox.height).toBeLessThanOrEqual(36);
   await finishEditButton.click();
   await expect.poll(async () => {
     const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
@@ -2675,6 +2678,9 @@ test('creates and focuses a colored element note by dragging the touch palette',
 
   await page.evaluate(() => history.replaceState({}, '', '/?view=restored#after-refresh'));
   await page.reload();
+  await interactLayer.evaluate(element => {
+    element.setAttribute('data-libernote-platform', 'safari-ios');
+  });
   await expect(palette.locator('.libernote-touch-color').first()).toBeEnabled();
   await expect(notePin).toBeVisible();
   await notePin.click();
@@ -2695,7 +2701,8 @@ test('creates and focuses a colored element note by dragging the touch palette',
   await preview.getByRole('button', {name: '编辑'}).click();
   await expect(mobileEditor).toHaveCount(0);
   await expect(preview).toHaveAttribute('data-preview-editing', 'true');
-  await expect(preview.getByRole('textbox', {name: '笔记内容'})).toBeFocused();
+  const reopenedTextEditor = preview.getByRole('textbox', {name: '笔记内容'});
+  await expect(reopenedTextEditor).toBeFocused();
   await preview.getByRole('button', {name: '新绿'}).click();
   await expect.poll(async () => {
     const items = await serviceWorker.evaluate(() => new Promise(resolve => chrome.storage.local.get(null, resolve)));
@@ -2826,6 +2833,278 @@ test('keeps an iOS touch preview fully visible and following its note while the 
   expect(scrollResult.pinPositionWrites).toBeLessThanOrEqual(2);
   await page.evaluate(() => scrollBy(0, 140));
   await expect(preview).toHaveCount(0);
+});
+
+test('keeps an iOS pinned preview compositor-fixed at the viewport edge after its target scrolls out', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  const origin = new URL(baseUrl).origin;
+  const note = {
+    type:'element', noteid:'mobile-pinned-edge', hostname:'127.0.0.1', pathname:'/', url:`${origin}/`,
+    anchor:storedElementAnchor({origin, testId:'resizing-card', text:'Late layout card', cssPath:'[data-testid="resizing-card"]'}),
+    style:'blue', comment:'<p>边缘固定预览</p>', title:'', tags:[], favorite:false,
+  };
+  await serviceWorker.evaluate(async noteToStore => {
+    await new Promise(resolve => chrome.storage.local.clear(resolve));
+    await new Promise(resolve => chrome.storage.local.set({
+      hostnamelist:['127.0.0.1'],
+      '127.0.0.1':{pathnamelist:['/']},
+      '127.0.0.1/':{notelist:[noteToStore.noteid]},
+      [noteToStore.noteid]:noteToStore,
+    }, resolve));
+  }, note);
+
+  const page = await context.newPage();
+  await page.setViewportSize({width:390, height:844});
+  const devtools = await context.newCDPSession(page);
+  await devtools.send('Emulation.setTouchEmulationEnabled', {enabled:true, maxTouchPoints:5});
+  await page.goto(baseUrl);
+  await page.evaluate(() => {
+    const spacer = document.createElement('div');
+    spacer.dataset.testid = 'pinned-edge-scroll-space';
+    spacer.style.height = '1800px';
+    document.body.appendChild(spacer);
+  });
+  const target = page.locator('[data-testid="resizing-card"]');
+  await target.evaluate(element => element.scrollIntoView({block:'center'}));
+  const visibleScrollY = await page.evaluate(() => scrollY);
+
+  const interactLayer = page.locator('#libernote-interact-layer');
+  await interactLayer.evaluate(element => element.setAttribute('data-libernote-platform', 'safari-ios'));
+  await interactLayer.locator('.libernote-touch-note-pin[data-noteid="mobile-pinned-edge"]').click();
+  const preview = interactLayer.locator('.libernote-desktop-note-preview-touch');
+  await preview.getByRole('button', {name:'固定笔记预览'}).click();
+  await expect(preview).toHaveAttribute('data-preview-pinned', 'true');
+  await preview.evaluate(element => Promise.all(
+    element.getAnimations({subtree:true}).map(animation => animation.finished),
+  ));
+
+  const followingTrace = await preview.evaluate(async element => {
+    const target = document.querySelector('[data-testid="resizing-card"]');
+    const previewBefore = element.getBoundingClientRect();
+    const targetBefore = target.getBoundingClientRect();
+    scrollBy({top:80, behavior:'auto'});
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const previewAfter = element.getBoundingClientRect();
+    const targetAfter = target.getBoundingClientRect();
+    return {
+      previewDelta:previewAfter.y - previewBefore.y,
+      targetDelta:targetAfter.y - targetBefore.y,
+      targetAfter:{top:targetAfter.top, bottom:targetAfter.bottom},
+    };
+  });
+  expect(followingTrace.targetAfter.top).toBeGreaterThan(0);
+  expect(followingTrace.targetAfter.bottom).toBeLessThan(844);
+  expect(Math.abs(followingTrace.previewDelta - followingTrace.targetDelta)).toBeLessThan(2);
+
+  await page.evaluate(() => scrollBy({top:520, behavior:'auto'}));
+  await expect.poll(async () => {
+    const box = await target.boundingBox();
+    return box.y + box.height;
+  }).toBeLessThanOrEqual(0);
+  await expect.poll(() => preview.evaluate(element => getComputedStyle(element).position))
+    .toBe('fixed');
+  const edgeTrace = await preview.evaluate(async element => {
+    const before = element.getBoundingClientRect();
+    const samples = [];
+    const scrollBefore = scrollY;
+    scrollBy({top:160, behavior:'auto'});
+    for(let index = 0; index < 7; index += 1){
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const rect = element.getBoundingClientRect();
+      samples.push({x:rect.x, y:rect.y});
+    }
+    return {
+      before:{x:before.x, y:before.y},
+      samples,
+      scrollDelta:scrollY - scrollBefore,
+    };
+  });
+  expect(edgeTrace.scrollDelta).toBeGreaterThan(100);
+  edgeTrace.samples.forEach(sample => {
+    expect(Math.abs(sample.x - edgeTrace.before.x)).toBeLessThan(1);
+    expect(Math.abs(sample.y - edgeTrace.before.y)).toBeLessThan(1);
+  });
+
+  await page.evaluate(top => scrollTo({top, behavior:'auto'}), visibleScrollY);
+  await expect.poll(async () => {
+    const box = await target.boundingBox();
+    return box.y > 0 && box.y + box.height < 844;
+  }).toBe(true);
+  await expect.poll(() => preview.evaluate(element => getComputedStyle(element).position))
+    .toBe('absolute');
+});
+
+test('keeps the iOS inline editor stable inside the keyboard viewport without focus zoom', async () => {
+  const serviceWorker = context.serviceWorkers()[0];
+  const origin = new URL(baseUrl).origin;
+  const note = {
+    type:'element', noteid:'mobile-zoom-editor', hostname:'127.0.0.1', pathname:'/', url:`${origin}/`,
+    anchor:storedElementAnchor({origin, testId:'resizing-card', text:'Late layout card', cssPath:'[data-testid="resizing-card"]'}),
+    style:'blue', comment:'<p>缩放编辑测试</p>', title:'', tags:[], favorite:false,
+  };
+  await serviceWorker.evaluate(async noteToStore => {
+    await new Promise(resolve => chrome.storage.local.clear(resolve));
+    await new Promise(resolve => chrome.storage.local.set({
+      hostnamelist:['127.0.0.1'],
+      '127.0.0.1':{pathnamelist:['/']},
+      '127.0.0.1/':{notelist:[noteToStore.noteid]},
+      [noteToStore.noteid]:noteToStore,
+    }, resolve));
+  }, note);
+
+  const page = await context.newPage();
+  await page.setViewportSize({width:390, height:844});
+  const devtools = await context.newCDPSession(page);
+  await devtools.send('Emulation.setDeviceMetricsOverride', {
+    width:390,
+    height:844,
+    deviceScaleFactor:3,
+    mobile:true,
+  });
+  await devtools.send('Emulation.setTouchEmulationEnabled', {enabled:true, maxTouchPoints:5});
+  await page.goto(baseUrl);
+  const interactLayer = page.locator('#libernote-interact-layer');
+  await interactLayer.evaluate(element => element.setAttribute('data-libernote-platform', 'safari-ios'));
+  await devtools.send('Emulation.setPageScaleFactor', {pageScaleFactor:1});
+  await interactLayer.locator('.libernote-touch-note-pin[data-noteid="mobile-zoom-editor"]').click();
+  const preview = interactLayer.getByRole('dialog', {name:/笔记预览/});
+  await preview.getByRole('button', {name:'编辑'}).click();
+  const textEditor = preview.getByRole('textbox', {name:'笔记内容'});
+  await expect(textEditor).toBeFocused();
+  expect(await textEditor.evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize)))
+    .toBeGreaterThanOrEqual(16);
+  await expect.poll(() => page.evaluate(() => visualViewport?.scale ?? 1)).toBe(1);
+
+  // iOS can delay or omit the VisualViewport resize event while its keyboard
+  // and form-navigation bar are already covering the lower half of the page.
+  // The editor must therefore enter a conservative keyboard-safe region as
+  // soon as editing starts, without waiting for that resize signal.
+  await expect.poll(async () => preview.evaluate(element => (
+    element.getBoundingClientRect().bottom <= 400
+  ))).toBe(true);
+
+  await devtools.send('Emulation.setDeviceMetricsOverride', {
+    width:390,
+    height:400,
+    screenWidth:390,
+    screenHeight:844,
+    deviceScaleFactor:3,
+    mobile:true,
+  });
+  // CDP changes the emulated visual viewport synchronously but does not always
+  // emit the VisualViewport resize event that a real iOS keyboard produces.
+  await page.evaluate(() => visualViewport?.dispatchEvent(new Event('resize')));
+  await expect.poll(() => page.evaluate(() => visualViewport?.height ?? innerHeight)).toBeLessThan(450);
+  await expect.poll(async () => preview.evaluate(element => {
+    const rect = element.getBoundingClientRect();
+    const viewport = window.visualViewport;
+    return rect.bottom <= viewport.offsetTop + viewport.height - 8;
+  })).toBe(true);
+  await preview.evaluate(async element => {
+    await Promise.all(element.getAnimations({subtree:true}).map(animation => (
+      animation.finished.catch(() => {})
+    )));
+  });
+  const editingLayout = await preview.evaluate(element => {
+    const previewRect = element.getBoundingClientRect();
+    const editorRect = element.querySelector('.libernote-rich-text-content').getBoundingClientRect();
+    const finishButton = element.querySelector('.libernote-preview-inline-confirm');
+    const palette = document.querySelector('.libernote-touch-palette');
+    const notePin = document.querySelector('.libernote-touch-note-pin[data-noteid="mobile-zoom-editor"]');
+    return {
+      preview:{left:previewRect.left, right:previewRect.right, width:previewRect.width},
+      editorHeight:editorRect.height,
+      finishWidth:finishButton.getBoundingClientRect().width,
+      finishInHeader:finishButton.parentElement.tagName === 'HEADER',
+      previewZ:Number.parseInt(getComputedStyle(element).zIndex, 10),
+      paletteZ:Number.parseInt(getComputedStyle(palette).zIndex, 10),
+      paletteLeft:palette.getBoundingClientRect().left,
+      viewportRight:window.visualViewport.offsetLeft + window.visualViewport.width,
+      pinZ:Number.parseInt(getComputedStyle(notePin).zIndex, 10),
+    };
+  });
+  expect(editingLayout.preview.left).toBeGreaterThanOrEqual(8);
+  expect(editingLayout.preview.right).toBeLessThanOrEqual(382);
+  expect(editingLayout.preview.width).toBeGreaterThanOrEqual(370);
+  expect(
+    editingLayout.paletteLeft >= editingLayout.viewportRight
+      || editingLayout.preview.right > editingLayout.paletteLeft,
+  ).toBe(true);
+  expect(editingLayout.editorHeight).toBeGreaterThanOrEqual(190);
+  expect(editingLayout.finishInHeader).toBe(true);
+  expect(editingLayout.finishWidth).toBeLessThanOrEqual(76);
+  expect(editingLayout.previewZ).toBeGreaterThan(editingLayout.paletteZ);
+  expect(editingLayout.pinZ).toBeLessThan(editingLayout.previewZ);
+  const scrollLockTrace = await page.evaluate(async () => {
+    const element = document.querySelector(
+      '#libernote-interact-layer .libernote-desktop-note-preview-visual-viewport',
+    );
+    const start = element.getBoundingClientRect();
+    const samples = [];
+    scrollBy(0, 160);
+    for(let index = 0; index < 7; index += 1){
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      const rect = element.getBoundingClientRect();
+      samples.push({x:rect.x, y:rect.y});
+    }
+    return {
+      position:getComputedStyle(element).position,
+      scrollY,
+      start:{x:start.x, y:start.y},
+      samples,
+    };
+  });
+  expect(scrollLockTrace.scrollY).toBeGreaterThan(100);
+  expect(scrollLockTrace.position).toBe('fixed');
+  scrollLockTrace.samples.forEach(sample => {
+    expect(Math.abs(sample.x - scrollLockTrace.start.x)).toBeLessThan(1);
+    expect(Math.abs(sample.y - scrollLockTrace.start.y)).toBeLessThan(1);
+  });
+  const stablePreviewBox = await preview.boundingBox();
+  const previewBoxes = [];
+  for(const content of [
+    '第一行',
+    '第一行\n第二行换行后继续输入',
+    Array.from({length:30}, (_, index) => `第 ${index + 1} 行：键盘上方持续可见的编辑内容。`).join('\n'),
+  ]){
+    await textEditor.fill(content);
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    previewBoxes.push(await preview.boundingBox());
+  }
+  previewBoxes.forEach(box => {
+    expect(Math.abs(box.x - stablePreviewBox.x)).toBeLessThan(.5);
+    expect(Math.abs(box.y - stablePreviewBox.y)).toBeLessThan(.5);
+    expect(Math.abs(box.width - stablePreviewBox.width)).toBeLessThan(.5);
+    expect(Math.abs(box.height - stablePreviewBox.height)).toBeLessThan(.5);
+  });
+  expect(await textEditor.evaluate(element => element.scrollHeight > element.clientHeight)).toBe(true);
+  const visibleEditingBounds = await preview.evaluate(element => {
+    const viewport = window.visualViewport;
+    const previewRect = element.getBoundingClientRect();
+    const editorRect = element.querySelector('.libernote-rich-text-content').getBoundingClientRect();
+    const finishRect = element.querySelector('.libernote-preview-inline-confirm').getBoundingClientRect();
+    return {
+      viewport:{top:viewport.offsetTop, bottom:viewport.offsetTop + viewport.height},
+      preview:{top:previewRect.top, bottom:previewRect.bottom},
+      editor:{top:editorRect.top, bottom:editorRect.bottom},
+      finish:{top:finishRect.top, bottom:finishRect.bottom},
+    };
+  });
+  expect(visibleEditingBounds.preview.top).toBeGreaterThanOrEqual(visibleEditingBounds.viewport.top + 8);
+  expect(visibleEditingBounds.preview.bottom).toBeLessThanOrEqual(visibleEditingBounds.viewport.bottom - 8);
+  expect(visibleEditingBounds.editor.top).toBeGreaterThanOrEqual(visibleEditingBounds.viewport.top);
+  expect(visibleEditingBounds.editor.bottom).toBeLessThanOrEqual(visibleEditingBounds.viewport.bottom);
+  expect(visibleEditingBounds.finish.top).toBeGreaterThanOrEqual(visibleEditingBounds.viewport.top);
+  expect(visibleEditingBounds.finish.bottom).toBeLessThanOrEqual(visibleEditingBounds.viewport.bottom);
+  if(process.env.LIBERNOTE_IOS_ZOOM_EDITOR_CAPTURE){
+    await page.screenshot({path:process.env.LIBERNOTE_IOS_ZOOM_EDITOR_CAPTURE, animations:'disabled'});
+  }
+
+  const finishButton = preview.getByRole('button', {name:'完成编辑'});
+  await finishButton.click();
+  await expect(preview).toHaveAttribute('data-preview-editing', 'false', {timeout:300});
+  await expect(textEditor).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => visualViewport?.scale ?? 1)).toBe(1);
 });
 
 test('supports the note rail and multiple pinned previews with touch gestures', async () => {

@@ -7,27 +7,24 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		012A2FE8782C3C87B8F8E227 /* main.html in Resources */ = {isa = PBXBuildFile; fileRef = 17B531EE8254F1C1C20A965C /* main.html */; };
-		0289CE5DF2F425D8D7D249FA /* content.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 0559CDEC18BE66FE7A5F31BA /* content.js.LICENSE.txt */; };
-		03A2EA3BF0900358532CE2DB /* options.html in Resources */ = {isa = PBXBuildFile; fileRef = 36ACC7BB112A78F8AE051857 /* options.html */; };
-		03D2499A218DED99886F96E5 /* content.js in Resources */ = {isa = PBXBuildFile; fileRef = 5B1FD225C91CCEFE959444CD /* content.js */; };
-		0DCF292F9D1852EBF19A9415 /* popup.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 5A08C5324D964C52EFE74AAE /* popup.js.LICENSE.txt */; };
-		0F7A5E4B5B691FF245F986CB /* options.js in Resources */ = {isa = PBXBuildFile; fileRef = A5EC541074E532209C87D1E0 /* options.js */; };
-		10E58422DF9F504CAC96D4A0 /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = B33D2BA588C16942836944F9 /* popup.js */; };
-		11E5C9B0FE170F59D5828B0E /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 81773DF24487EE17E50D7ECF /* manifest.json */; };
-		12FB7C2CD5AD510790CB31B8 /* images in Resources */ = {isa = PBXBuildFile; fileRef = 79B180C548BC33391A982A6C /* images */; };
-		144194AB4167DD941990F8D1 /* main.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 74DA4E97E5B478089D4EE72F /* main.js.LICENSE.txt */; };
-		157BB9F74729A9E0F6DF1735 /* main.html in Resources */ = {isa = PBXBuildFile; fileRef = CDEFEABF99CFF4C975CF56FA /* main.html */; };
-		274E4E208F409BD6529D1500 /* options.html in Resources */ = {isa = PBXBuildFile; fileRef = 4836594F9D59CB3A18B150B9 /* options.html */; };
-		2CDA49EEB0F3741FABC3B2DA /* main.js in Resources */ = {isa = PBXBuildFile; fileRef = E0BB745186C9B8E0F8B67022 /* main.js */; };
-		657C1F6DEE9180395B29DD8C /* content.js in Resources */ = {isa = PBXBuildFile; fileRef = 8627E1D3695E8880BA01B3ED /* content.js */; };
-		699D7FEB989C0A0F225D04F5 /* images in Resources */ = {isa = PBXBuildFile; fileRef = F2BE849F0DCDEF06C46661D4 /* images */; };
-		7585B9B113D1E1D6AA0548E3 /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = C9FD469DE46725AD8BF2DFEF /* background.js */; };
-		8B6DB5A2D06DC858BBA9A129 /* main.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = C8620217BB79635AE76665C1 /* main.js.LICENSE.txt */; };
-		9EE46972683AAC4167568E23 /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = 86B14ABC8B2F5EBDB13057C0 /* background.js */; };
-		9EEC7468B061D4B6D87EEE33 /* popup.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 390209632549C7A914CD285B /* popup.js.LICENSE.txt */; };
-		A5FF1E2AAB6E3934C3CA469E /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = A7B76246B5EFEA1B23E505B9 /* popup.html */; };
-		B08DD0D5E5BF03F02790F3AC /* content.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 3FA9E1EFB04347A3609FEC89 /* content.js.LICENSE.txt */; };
+		07C9D85253082D58AF77B517 /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = 7F6B1CFBB148ACED9364C97D /* popup.html */; };
+		26D31BD68054EB40C346A31B /* images in Resources */ = {isa = PBXBuildFile; fileRef = 76B4296F954B4339087C79EC /* images */; };
+		450958DF37EC99396D910708 /* main.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 8D13490EE1401AED6DE13A1D /* main.js.LICENSE.txt */; };
+		4783A3AEECF15FCA73082DCC /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = 9570906B7636ED131683F1F4 /* background.js */; };
+		5204675B75C5572B2A441C58 /* popup.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 8DA7926A711727B27E2B6B2D /* popup.js.LICENSE.txt */; };
+		53735FABB274A4486B4021F7 /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = 47834B7151D677D4621D81DF /* popup.html */; };
+		56C5C01E74E96FB408CED1E8 /* options.html in Resources */ = {isa = PBXBuildFile; fileRef = 9D6335371C2160F6DE041D0C /* options.html */; };
+		606AF6D0E1FCBC5ADDACBEE4 /* content.js in Resources */ = {isa = PBXBuildFile; fileRef = F73FF135D4EC0E2FECAEB269 /* content.js */; };
+		62BAB30BCD766A9C22C5B87F /* options.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = F02DF74F86BB3E80795729ED /* options.js.LICENSE.txt */; };
+		73CDC724834087AAFEB9F6CE /* content.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 3CBBBCED2980542FB38A3197 /* content.js.LICENSE.txt */; };
+		79B27EDEC75D81FBA9E81250 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = ACAF419D73515D0F4F642A6A /* manifest.json */; };
+		79BB196B3ABD48FA9F70DD89 /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = F069DAC37171379CD654024A /* popup.js */; };
+		7ED73A8D915F9CA4181190E2 /* options.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 9F13E9B844893F31BB8A1CD7 /* options.js.LICENSE.txt */; };
+		7F0303EF7C5224B42D25C6FE /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = 32B4C3ECB1BBB89F5EF9288C /* popup.js */; };
+		8AD6B015346A40FDCA634BB8 /* options.js in Resources */ = {isa = PBXBuildFile; fileRef = 9F1A1661C2F504895165862E /* options.js */; };
+		97EF830ACD75AA017F01BEBB /* options.html in Resources */ = {isa = PBXBuildFile; fileRef = 4EDD58C91B50628CF6E47A2B /* options.html */; };
+		A402E086AD83FDC025CCEB26 /* content.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = 06269ACEBF5448F4943F6876 /* content.js.LICENSE.txt */; };
+		A93D6D994BB10750BBFF41D1 /* main.js in Resources */ = {isa = PBXBuildFile; fileRef = BB96B13B4EB0E09ED50B0A4D /* main.js */; };
 		B76921743034088500ECA917 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B76921733034088500ECA917 /* AppDelegate.swift */; };
 		B76921763034088500ECA917 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = B76921753034088500ECA917 /* SceneDelegate.swift */; };
 		B76921793034088500ECA917 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = B76921773034088500ECA917 /* LaunchScreen.storyboard */; };
@@ -50,13 +47,16 @@
 		B76921A93034088600ECA917 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B76921693034088500ECA917 /* Assets.xcassets */; };
 		B76921AA3034088600ECA917 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = B769216B3034088500ECA917 /* SafariWebExtensionHandler.swift */; };
 		B76921AB3034088600ECA917 /* SafariWebExtensionHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = B769216B3034088500ECA917 /* SafariWebExtensionHandler.swift */; };
-		B8C2BF03947C5CD164DFB7F7 /* popup.html in Resources */ = {isa = PBXBuildFile; fileRef = 623245032808AA53D519D13F /* popup.html */; };
-		C86FFE8E3B85F230766B35BE /* options.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = E602959CB6544E5A60EA961F /* options.js.LICENSE.txt */; };
-		C94BA4D6217AF177939A0FEC /* main.js in Resources */ = {isa = PBXBuildFile; fileRef = DFF385E6517ADF087A290F68 /* main.js */; };
-		CD5EE58C4F28A8DA235997D2 /* options.js in Resources */ = {isa = PBXBuildFile; fileRef = 32698ACA775A89BCC4BF2E52 /* options.js */; };
-		D451C04891F7358E18C07E59 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 03D76F8C9EC61898BDBFA4FF /* manifest.json */; };
-		E954BC0760C549B286CBFACF /* popup.js in Resources */ = {isa = PBXBuildFile; fileRef = CCA3C06829F8C47D286B24BE /* popup.js */; };
-		FD94452A3269BD160F00F313 /* options.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = CEE537AA6C75546C8D67A571 /* options.js.LICENSE.txt */; };
+		B7C4BA3D3981978DE74F68F2 /* main.html in Resources */ = {isa = PBXBuildFile; fileRef = EC8738E8C60FF67F914DD477 /* main.html */; };
+		B8C41589B7055EB694C13021 /* images in Resources */ = {isa = PBXBuildFile; fileRef = 1D08AFDEB1174D160B860057 /* images */; };
+		C18323D105827061C37A73B5 /* popup.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = D88F86C351F3BEA7F000D5B1 /* popup.js.LICENSE.txt */; };
+		C7F9F27EAA8162F35F3EACE2 /* options.js in Resources */ = {isa = PBXBuildFile; fileRef = FB16D50EB5A12B18FED3AEC0 /* options.js */; };
+		E3580544653571D78DC3A962 /* manifest.json in Resources */ = {isa = PBXBuildFile; fileRef = 5511AAF0C788ECD2265FDC2E /* manifest.json */; };
+		EA6A5D6D3D0FF69978925A4D /* main.html in Resources */ = {isa = PBXBuildFile; fileRef = 70EB1287A5FC98E7F9A42A1A /* main.html */; };
+		F17057485D8F1AF112CF9724 /* background.js in Resources */ = {isa = PBXBuildFile; fileRef = 0ABA19181FC164548027117F /* background.js */; };
+		FD7A50572D10915B4E9351CC /* main.js.LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = FAD355FEAD1971347A7D1A35 /* main.js.LICENSE.txt */; };
+		FE76636C208BBA7DD40B7FF2 /* main.js in Resources */ = {isa = PBXBuildFile; fileRef = 7852D9146B7CC234D9F99E05 /* main.js */; };
+		FEA5D6D8E5B8060D51DFA821 /* content.js in Resources */ = {isa = PBXBuildFile; fileRef = 05773BD5FA90FD3C093D5DD8 /* content.js */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -98,25 +98,26 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
-		03D76F8C9EC61898BDBFA4FF /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
-		0559CDEC18BE66FE7A5F31BA /* content.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = content.js.LICENSE.txt; sourceTree = "<group>"; };
-		17B531EE8254F1C1C20A965C /* main.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = main.html; sourceTree = "<group>"; };
-		32698ACA775A89BCC4BF2E52 /* options.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = options.js; sourceTree = "<group>"; };
-		36ACC7BB112A78F8AE051857 /* options.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = options.html; sourceTree = "<group>"; };
-		390209632549C7A914CD285B /* popup.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = popup.js.LICENSE.txt; sourceTree = "<group>"; };
-		3FA9E1EFB04347A3609FEC89 /* content.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = content.js.LICENSE.txt; sourceTree = "<group>"; };
-		4836594F9D59CB3A18B150B9 /* options.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = options.html; sourceTree = "<group>"; };
-		5A08C5324D964C52EFE74AAE /* popup.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = popup.js.LICENSE.txt; sourceTree = "<group>"; };
-		5B1FD225C91CCEFE959444CD /* content.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = content.js; sourceTree = "<group>"; };
-		623245032808AA53D519D13F /* popup.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = popup.html; sourceTree = "<group>"; };
-		74DA4E97E5B478089D4EE72F /* main.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = main.js.LICENSE.txt; sourceTree = "<group>"; };
-		79B180C548BC33391A982A6C /* images */ = {isa = PBXFileReference; lastKnownFileType = folder; path = images; sourceTree = "<group>"; };
-		81773DF24487EE17E50D7ECF /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
-		8627E1D3695E8880BA01B3ED /* content.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = content.js; sourceTree = "<group>"; };
-		86B14ABC8B2F5EBDB13057C0 /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = background.js; sourceTree = "<group>"; };
-		A5EC541074E532209C87D1E0 /* options.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = options.js; sourceTree = "<group>"; };
-		A7B76246B5EFEA1B23E505B9 /* popup.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = popup.html; sourceTree = "<group>"; };
-		B33D2BA588C16942836944F9 /* popup.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = popup.js; sourceTree = "<group>"; };
+		05773BD5FA90FD3C093D5DD8 /* content.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = content.js; sourceTree = "<group>"; };
+		06269ACEBF5448F4943F6876 /* content.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = content.js.LICENSE.txt; sourceTree = "<group>"; };
+		0ABA19181FC164548027117F /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = background.js; sourceTree = "<group>"; };
+		1D08AFDEB1174D160B860057 /* images */ = {isa = PBXFileReference; lastKnownFileType = folder; path = images; sourceTree = "<group>"; };
+		32B4C3ECB1BBB89F5EF9288C /* popup.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = popup.js; sourceTree = "<group>"; };
+		3CBBBCED2980542FB38A3197 /* content.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = content.js.LICENSE.txt; sourceTree = "<group>"; };
+		47834B7151D677D4621D81DF /* popup.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = popup.html; sourceTree = "<group>"; };
+		4EDD58C91B50628CF6E47A2B /* options.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = options.html; sourceTree = "<group>"; };
+		5511AAF0C788ECD2265FDC2E /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
+		70EB1287A5FC98E7F9A42A1A /* main.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = main.html; sourceTree = "<group>"; };
+		76B4296F954B4339087C79EC /* images */ = {isa = PBXFileReference; lastKnownFileType = folder; path = images; sourceTree = "<group>"; };
+		7852D9146B7CC234D9F99E05 /* main.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = main.js; sourceTree = "<group>"; };
+		7F6B1CFBB148ACED9364C97D /* popup.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = popup.html; sourceTree = "<group>"; };
+		8D13490EE1401AED6DE13A1D /* main.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = main.js.LICENSE.txt; sourceTree = "<group>"; };
+		8DA7926A711727B27E2B6B2D /* popup.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = popup.js.LICENSE.txt; sourceTree = "<group>"; };
+		9570906B7636ED131683F1F4 /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = background.js; sourceTree = "<group>"; };
+		9D6335371C2160F6DE041D0C /* options.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = options.html; sourceTree = "<group>"; };
+		9F13E9B844893F31BB8A1CD7 /* options.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = options.js.LICENSE.txt; sourceTree = "<group>"; };
+		9F1A1661C2F504895165862E /* options.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = options.js; sourceTree = "<group>"; };
+		ACAF419D73515D0F4F642A6A /* manifest.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = manifest.json; sourceTree = "<group>"; };
 		B76921643034088500ECA917 /* Base */ = {isa = PBXFileReference; lastKnownFileType = text.html; name = Base; path = Base.lproj/Main.html; sourceTree = "<group>"; };
 		B76921653034088500ECA917 /* Icon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = Icon.png; sourceTree = "<group>"; };
 		B76921663034088500ECA917 /* Style.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = Style.css; sourceTree = "<group>"; };
@@ -138,15 +139,14 @@
 		B76921933034088600ECA917 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B76921983034088600ECA917 /* LiberNote Extension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "LiberNote Extension.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
 		B769219D3034088600ECA917 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		C8620217BB79635AE76665C1 /* main.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = main.js.LICENSE.txt; sourceTree = "<group>"; };
-		C9FD469DE46725AD8BF2DFEF /* background.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = background.js; sourceTree = "<group>"; };
-		CCA3C06829F8C47D286B24BE /* popup.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = popup.js; sourceTree = "<group>"; };
-		CDEFEABF99CFF4C975CF56FA /* main.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = main.html; sourceTree = "<group>"; };
-		CEE537AA6C75546C8D67A571 /* options.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = options.js.LICENSE.txt; sourceTree = "<group>"; };
-		DFF385E6517ADF087A290F68 /* main.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = main.js; sourceTree = "<group>"; };
-		E0BB745186C9B8E0F8B67022 /* main.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = main.js; sourceTree = "<group>"; };
-		E602959CB6544E5A60EA961F /* options.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = options.js.LICENSE.txt; sourceTree = "<group>"; };
-		F2BE849F0DCDEF06C46661D4 /* images */ = {isa = PBXFileReference; lastKnownFileType = folder; path = images; sourceTree = "<group>"; };
+		BB96B13B4EB0E09ED50B0A4D /* main.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = main.js; sourceTree = "<group>"; };
+		D88F86C351F3BEA7F000D5B1 /* popup.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = popup.js.LICENSE.txt; sourceTree = "<group>"; };
+		EC8738E8C60FF67F914DD477 /* main.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = main.html; sourceTree = "<group>"; };
+		F02DF74F86BB3E80795729ED /* options.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = options.js.LICENSE.txt; sourceTree = "<group>"; };
+		F069DAC37171379CD654024A /* popup.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = popup.js; sourceTree = "<group>"; };
+		F73FF135D4EC0E2FECAEB269 /* content.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = content.js; sourceTree = "<group>"; };
+		FAD355FEAD1971347A7D1A35 /* main.js.LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = main.js.LICENSE.txt; sourceTree = "<group>"; };
+		FB16D50EB5A12B18FED3AEC0 /* options.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = options.js; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -173,46 +173,25 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		62E8F156DAC7D3F3EDFA3BB5 /* Resources-macOS */ = {
+		3FEA06F7128279FDF4BCE71D /* Resources-macOS */ = {
 			isa = PBXGroup;
 			children = (
-				86B14ABC8B2F5EBDB13057C0 /* background.js */,
-				5B1FD225C91CCEFE959444CD /* content.js */,
-				3FA9E1EFB04347A3609FEC89 /* content.js.LICENSE.txt */,
-				79B180C548BC33391A982A6C /* images */,
-				17B531EE8254F1C1C20A965C /* main.html */,
-				E0BB745186C9B8E0F8B67022 /* main.js */,
-				C8620217BB79635AE76665C1 /* main.js.LICENSE.txt */,
-				81773DF24487EE17E50D7ECF /* manifest.json */,
-				36ACC7BB112A78F8AE051857 /* options.html */,
-				32698ACA775A89BCC4BF2E52 /* options.js */,
-				CEE537AA6C75546C8D67A571 /* options.js.LICENSE.txt */,
-				623245032808AA53D519D13F /* popup.html */,
-				CCA3C06829F8C47D286B24BE /* popup.js */,
-				390209632549C7A914CD285B /* popup.js.LICENSE.txt */,
+				9570906B7636ED131683F1F4 /* background.js */,
+				05773BD5FA90FD3C093D5DD8 /* content.js */,
+				3CBBBCED2980542FB38A3197 /* content.js.LICENSE.txt */,
+				1D08AFDEB1174D160B860057 /* images */,
+				EC8738E8C60FF67F914DD477 /* main.html */,
+				7852D9146B7CC234D9F99E05 /* main.js */,
+				8D13490EE1401AED6DE13A1D /* main.js.LICENSE.txt */,
+				ACAF419D73515D0F4F642A6A /* manifest.json */,
+				9D6335371C2160F6DE041D0C /* options.html */,
+				9F1A1661C2F504895165862E /* options.js */,
+				9F13E9B844893F31BB8A1CD7 /* options.js.LICENSE.txt */,
+				47834B7151D677D4621D81DF /* popup.html */,
+				F069DAC37171379CD654024A /* popup.js */,
+				D88F86C351F3BEA7F000D5B1 /* popup.js.LICENSE.txt */,
 			);
 			path = "Resources-macOS";
-			sourceTree = "<group>";
-		};
-		AB69A109443116D91726AB5F /* Resources-iOS */ = {
-			isa = PBXGroup;
-			children = (
-				C9FD469DE46725AD8BF2DFEF /* background.js */,
-				8627E1D3695E8880BA01B3ED /* content.js */,
-				0559CDEC18BE66FE7A5F31BA /* content.js.LICENSE.txt */,
-				F2BE849F0DCDEF06C46661D4 /* images */,
-				CDEFEABF99CFF4C975CF56FA /* main.html */,
-				DFF385E6517ADF087A290F68 /* main.js */,
-				74DA4E97E5B478089D4EE72F /* main.js.LICENSE.txt */,
-				03D76F8C9EC61898BDBFA4FF /* manifest.json */,
-				4836594F9D59CB3A18B150B9 /* options.html */,
-				A5EC541074E532209C87D1E0 /* options.js */,
-				E602959CB6544E5A60EA961F /* options.js.LICENSE.txt */,
-				A7B76246B5EFEA1B23E505B9 /* popup.html */,
-				B33D2BA588C16942836944F9 /* popup.js */,
-				5A08C5324D964C52EFE74AAE /* popup.js.LICENSE.txt */,
-			);
-			path = "Resources-iOS";
 			sourceTree = "<group>";
 		};
 		B769215C3034088400ECA917 = {
@@ -252,8 +231,8 @@
 		B769216A3034088500ECA917 /* Shared (Extension) */ = {
 			isa = PBXGroup;
 			children = (
-				62E8F156DAC7D3F3EDFA3BB5 /* Resources-macOS */,
-				AB69A109443116D91726AB5F /* Resources-iOS */,
+				3FEA06F7128279FDF4BCE71D /* Resources-macOS */,
+				FD6B37B95F02D2D727FE95F6 /* Resources-iOS */,
 				B769216B3034088500ECA917 /* SafariWebExtensionHandler.swift */,
 			);
 			path = "Shared (Extension)";
@@ -306,6 +285,27 @@
 				B769219D3034088600ECA917 /* Info.plist */,
 			);
 			path = "macOS (Extension)";
+			sourceTree = "<group>";
+		};
+		FD6B37B95F02D2D727FE95F6 /* Resources-iOS */ = {
+			isa = PBXGroup;
+			children = (
+				0ABA19181FC164548027117F /* background.js */,
+				F73FF135D4EC0E2FECAEB269 /* content.js */,
+				06269ACEBF5448F4943F6876 /* content.js.LICENSE.txt */,
+				76B4296F954B4339087C79EC /* images */,
+				70EB1287A5FC98E7F9A42A1A /* main.html */,
+				BB96B13B4EB0E09ED50B0A4D /* main.js */,
+				FAD355FEAD1971347A7D1A35 /* main.js.LICENSE.txt */,
+				5511AAF0C788ECD2265FDC2E /* manifest.json */,
+				4EDD58C91B50628CF6E47A2B /* options.html */,
+				FB16D50EB5A12B18FED3AEC0 /* options.js */,
+				F02DF74F86BB3E80795729ED /* options.js.LICENSE.txt */,
+				7F6B1CFBB148ACED9364C97D /* popup.html */,
+				32B4C3ECB1BBB89F5EF9288C /* popup.js */,
+				8DA7926A711727B27E2B6B2D /* popup.js.LICENSE.txt */,
+			);
+			path = "Resources-iOS";
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -452,39 +452,39 @@
 		B769218C3034088600ECA917 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
-				7585B9B113D1E1D6AA0548E3 /* background.js in Resources */,
-				657C1F6DEE9180395B29DD8C /* content.js in Resources */,
-				0289CE5DF2F425D8D7D249FA /* content.js.LICENSE.txt in Resources */,
-				699D7FEB989C0A0F225D04F5 /* images in Resources */,
-				157BB9F74729A9E0F6DF1735 /* main.html in Resources */,
-				C94BA4D6217AF177939A0FEC /* main.js in Resources */,
-				144194AB4167DD941990F8D1 /* main.js.LICENSE.txt in Resources */,
-				D451C04891F7358E18C07E59 /* manifest.json in Resources */,
-				274E4E208F409BD6529D1500 /* options.html in Resources */,
-				0F7A5E4B5B691FF245F986CB /* options.js in Resources */,
-				C86FFE8E3B85F230766B35BE /* options.js.LICENSE.txt in Resources */,
-				A5FF1E2AAB6E3934C3CA469E /* popup.html in Resources */,
-				10E58422DF9F504CAC96D4A0 /* popup.js in Resources */,
-				0DCF292F9D1852EBF19A9415 /* popup.js.LICENSE.txt in Resources */,
+				F17057485D8F1AF112CF9724 /* background.js in Resources */,
+				606AF6D0E1FCBC5ADDACBEE4 /* content.js in Resources */,
+				A402E086AD83FDC025CCEB26 /* content.js.LICENSE.txt in Resources */,
+				26D31BD68054EB40C346A31B /* images in Resources */,
+				EA6A5D6D3D0FF69978925A4D /* main.html in Resources */,
+				A93D6D994BB10750BBFF41D1 /* main.js in Resources */,
+				FD7A50572D10915B4E9351CC /* main.js.LICENSE.txt in Resources */,
+				E3580544653571D78DC3A962 /* manifest.json in Resources */,
+				97EF830ACD75AA017F01BEBB /* options.html in Resources */,
+				C7F9F27EAA8162F35F3EACE2 /* options.js in Resources */,
+				62BAB30BCD766A9C22C5B87F /* options.js.LICENSE.txt in Resources */,
+				07C9D85253082D58AF77B517 /* popup.html in Resources */,
+				7F0303EF7C5224B42D25C6FE /* popup.js in Resources */,
+				5204675B75C5572B2A441C58 /* popup.js.LICENSE.txt in Resources */,
 			);
 		};
 		B76921963034088600ECA917 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			files = (
-				9EE46972683AAC4167568E23 /* background.js in Resources */,
-				03D2499A218DED99886F96E5 /* content.js in Resources */,
-				B08DD0D5E5BF03F02790F3AC /* content.js.LICENSE.txt in Resources */,
-				12FB7C2CD5AD510790CB31B8 /* images in Resources */,
-				012A2FE8782C3C87B8F8E227 /* main.html in Resources */,
-				2CDA49EEB0F3741FABC3B2DA /* main.js in Resources */,
-				8B6DB5A2D06DC858BBA9A129 /* main.js.LICENSE.txt in Resources */,
-				11E5C9B0FE170F59D5828B0E /* manifest.json in Resources */,
-				03A2EA3BF0900358532CE2DB /* options.html in Resources */,
-				CD5EE58C4F28A8DA235997D2 /* options.js in Resources */,
-				FD94452A3269BD160F00F313 /* options.js.LICENSE.txt in Resources */,
-				B8C2BF03947C5CD164DFB7F7 /* popup.html in Resources */,
-				E954BC0760C549B286CBFACF /* popup.js in Resources */,
-				9EEC7468B061D4B6D87EEE33 /* popup.js.LICENSE.txt in Resources */,
+				4783A3AEECF15FCA73082DCC /* background.js in Resources */,
+				FEA5D6D8E5B8060D51DFA821 /* content.js in Resources */,
+				73CDC724834087AAFEB9F6CE /* content.js.LICENSE.txt in Resources */,
+				B8C41589B7055EB694C13021 /* images in Resources */,
+				B7C4BA3D3981978DE74F68F2 /* main.html in Resources */,
+				FE76636C208BBA7DD40B7FF2 /* main.js in Resources */,
+				450958DF37EC99396D910708 /* main.js.LICENSE.txt in Resources */,
+				79B27EDEC75D81FBA9E81250 /* manifest.json in Resources */,
+				56C5C01E74E96FB408CED1E8 /* options.html in Resources */,
+				8AD6B015346A40FDCA634BB8 /* options.js in Resources */,
+				7ED73A8D915F9CA4181190E2 /* options.js.LICENSE.txt in Resources */,
+				53735FABB274A4486B4021F7 /* popup.html in Resources */,
+				79BB196B3ABD48FA9F70DD89 /* popup.js in Resources */,
+				C18323D105827061C37A73B5 /* popup.js.LICENSE.txt in Resources */,
 			);
 		};
 /* End PBXResourcesBuildPhase section */

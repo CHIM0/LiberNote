@@ -1986,9 +1986,72 @@ img.libernote-button-img{
         position: absolute;
     }
 
+    // Element-attached preview launchers stay below all floating surfaces so
+    // they never intercept or visually cover the editor and preview windows.
+    .libernote-touch-note-pin{ z-index: 1; }
+
     // The rail belongs to the fixed touch toolbar, not to the document-space
     // note affordances above. Preserve their relative geometry while scrolling.
     .libernote-note-rail-touch{ position: fixed; }
+
+    // iOS Safari automatically zooms focused editable controls below 16px.
+    // Keep the native page scale stable instead of attempting to undo zoom.
+    .libernote-desktop-note-preview-editing .libernote-rich-text-content{
+        font-size: 16px;
+    }
+
+    // Editing is viewport UI, not a note affordance attached to document
+    // coordinates. Keep it fixed while the keyboard scrolls the page beneath
+    // it; the more specific selector overrides the attached-preview rule.
+    .libernote-desktop-note-preview.libernote-desktop-note-preview-visual-viewport{
+        position: fixed;
+        z-index: 8;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+
+        > header{
+            grid-template-columns: auto minmax(0, 1fr) auto 30px;
+        }
+
+        .libernote-preview-inline-confirm-compact{
+            display: inline-flex;
+            grid-column: auto;
+            align-items: center;
+            justify-content: center;
+            width: auto;
+            min-width: 64px;
+            min-height: 30px;
+            height: 30px;
+            gap: 4px;
+            padding: 0 9px;
+            border: 1px solid rgba(93,109,247,.34);
+            border-radius: 10px;
+            font-size: 12px;
+
+            &:hover{ background: linear-gradient(135deg, #7180ff, #5364e8); }
+        }
+
+        .libernote-preview-inline-editor{
+            min-height: 0;
+            height: 100%;
+            grid-template-rows: minmax(0, 1fr) auto;
+        }
+
+        .libernote-rich-text-editor{ min-height: 0; }
+
+        .libernote-rich-text-content{
+            min-height: 0;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+    }
+
+    // Once a pinned note target leaves the viewport, the preview becomes
+    // viewport chrome. Fixed positioning lets WebKit's compositor hold it at
+    // the edge without periodic React top/left corrections while scrolling.
+    .libernote-desktop-note-preview.libernote-desktop-note-preview-viewport-fixed{
+        position: fixed;
+    }
 
     .libernote-editor-buttons,
     .libernote-touch-text-note-action,
